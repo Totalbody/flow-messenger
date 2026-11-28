@@ -13,6 +13,12 @@ export const TRIGGERS = {
   lapsed:    { label: "When a patient hasn't been back" },
 };
 
+// Cliniko's own cancellation reasons (its API sends the code). "none" = no reason given.
+export const REASONS = {
+  "10": "Feeling better", "20": "Condition worse", "30": "Sick", "31": "COVID-19",
+  "40": "Away", "60": "Work", "50": "Other", none: "No reason given",
+};
+
 export const BLOCK_TYPES = ["heading", "text", "button", "image", "video", "details", "divider", "spacer"];
 
 // Words a clinic can put in curly brackets. The engine fills them per patient.
@@ -31,7 +37,7 @@ export const TAGS = {
   clinic_booking_url: "The clinic's booking link, whoever they saw",
   review_url: "Your review link",
   website: "Your website",
-  phone: "Clinic phone",
+  phone: "Clinic phone — the location's own, if set",
 };
 
 const T = (text, extra = {}) => ({ t: "text", text, ...extra });
@@ -109,6 +115,8 @@ export const BUILTIN_IDS = new Set(BUILTINS.map((m) => m.id));
 
 const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const str = (v, max) => String(v ?? "").replace(/\r\n?/g, "\n").slice(0, max);
+// Words an appointment type's name may contain ("telehealth"), lower case.
+const words = (a) => [...new Set((Array.isArray(a) ? a : String(a ?? "").split(",")).map((w) => String(w).trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 10);
 const ids = (a) => (Array.isArray(a) ? a : []).map(String).filter((x) => /^\d{1,25}$/.test(x)).slice(0, 200);
 
 // A link a clinic typed: http(s), mailto:, tel:, or one of our tags. Anything else is dropped.
@@ -135,6 +143,7 @@ function cleanBlock(b) {
     case "image": return { t: "image", src: cleanImage(b.src), alt: str(b.alt, 200), url: cleanUrl(b.url), width: clampInt(b.width, 20, 100, 100), align: b.align === "left" ? "left" : "center" };
     case "video": return { t: "video", url: cleanUrl(b.url).startsWith("http") ? cleanUrl(b.url) : "", text: str(b.text, 60) || "Watch the video" };
     case "spacer": return { t: "spacer", size: clampInt(b.size, 8, 64, 20) };
+    case "details": return b.type ? { t: "details", type: true } : { t: "details" };
     default: return { t: b.t };
   }
 }
@@ -142,7 +151,9 @@ function cleanBlock(b) {
 function cleanTiming(trigger, t = {}) {
   switch (trigger) {
     case "booked": return { delayMins: clampInt(t.delayMins, 0, 7 * 24 * 60, 0) };
-    case "cancelled": return { delayMins: clampInt(t.delayMins, 0, 7 * 24 * 60, 60) };
+    case "cancelled": return t.mode === "day"
+      ? { mode: "day", days: clampInt(t.days, 1, 30, 3), hour: clampInt(t.hour, 6, 21, 10) }
+      : { delayMins: clampInt(t.delayMins, 0, 7 * 24 * 60, 60) };
     case "dna": return { delayMins: clampInt(t.delayMins, 0, 7 * 24 * 60, 120) };
     case "before": return t.mode === "hours"
       ? { mode: "hours", hours: clampInt(t.hours, 1, 72, 2) }
@@ -172,6 +183,8 @@ export function normaliseRule(r, fallback) {
       patients: ["all", "new", "returning"].includes(who.patients) ? who.patients : "all",
       types: ids(who.types), typesMode: who.typesMode === "except" ? "except" : "only",
       practitioners: ids(who.practitioners), locations: ids(who.locations),
+      skipWords: words(who.skipWords),
+      reasons: trigger === "cancelled" ? [...new Set((Array.isArray(who.reasons) ? who.reasons : []).map(String).filter((x) => x in REASONS))] : [],
     },
     options: {
       skipIfWelcomed: !!opt.skipIfWelcomed,

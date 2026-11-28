@@ -123,3 +123,29 @@ test("describe() reads like a sentence", () => {
   const typed = rule("confirmation", { who: { patients: "all", types: ["10"], typesMode: "except" } });
   assert.equal(describe(typed, { 10: "Massage" }), "When booked, straight away · Not Massage");
 });
+
+test("cancellation reasons and words in a type's name narrow who a message is for", () => {
+  const base = { patients: "all", types: [], practitioners: [], locations: [] };
+  assert.equal(matchesWho({ ...base, reasons: ["10"] }, appt({ cancellationReason: "10" })), true);
+  assert.equal(matchesWho({ ...base, reasons: ["10"] }, appt({ cancellationReason: "30" })), false);
+  assert.equal(matchesWho({ ...base, reasons: ["none"] }, appt({ cancellationReason: null })), true, "no reason given is its own choice");
+  assert.equal(matchesWho({ ...base, reasons: ["10"] }, appt({ cancellationReason: null })), false);
+  assert.equal(matchesWho({ ...base, skipWords: ["telehealth"] }, appt({ typeName: "Follow-up Telehealth" })), false);
+  assert.equal(matchesWho({ ...base, skipWords: ["telehealth"] }, appt({ typeName: "Follow-up" })), true);
+  assert.equal(matchesWho({ ...base, skipWords: ["telehealth"] }, appt()), true, "a type we couldn't name never blocks");
+  const r = normaliseRule({ id: "m_x", name: "X", trigger: "cancelled", who: { reasons: ["10", "99", 60], skipWords: "Telehealth, , video call" } });
+  assert.deepEqual(r.who.reasons, ["10", "60"], "only Cliniko's reasons are kept");
+  assert.deepEqual(r.who.skipWords, ["telehealth", "video call"]);
+  assert.deepEqual(normaliseRule({ id: "m_y", name: "Y", trigger: "booked", who: { reasons: ["10"] } }).who.reasons, [], "reasons only mean something on a cancellation");
+});
+
+test("a come-back email days after a cancellation: at the hour, N days on, for its reason only", () => {
+  const sick = normaliseRule({ id: "m_sick", name: "Sick", on: true, trigger: "cancelled", timing: { mode: "day", days: 7, hour: 10 }, who: { reasons: ["30", "31"] }, options: { skipIfRebooked: true } });
+  const better = normaliseRule({ id: "m_better", name: "Better", on: true, trigger: "cancelled", timing: { mode: "day", days: 14, hour: 10 }, who: { reasons: ["10"] } });
+  const cancelledAt = new Date(now - 60e3);
+  const r = decideCancelled(appt({ cancelledAt, cancellationReason: "30" }), [sick, better], ctx);
+  assert.deepEqual(kinds(r), ["m_sick"]);
+  assert.equal(r.picks[0].sendAt.getTime(), atLocal("2026-11-30", 10, 0, tz).getTime());
+  assert.equal(describe(sick), "7 days after a cancellation, at 10am · Reason: sick, covid-19");
+  assert.equal(decideCancelled(appt({ cancelledAt, cancellationReason: "40" }), [sick, better], ctx).picks.length, 0);
+});

@@ -32,7 +32,7 @@ export const DEFAULTS = {
   quiet: { from: 21, to: 8 },
   mode: "test",       // "test" sends every message to testEmail; "live" sends to patients
   testEmail: "",
-  locations: {},      // { <Cliniko business id>: { parking, bookingUrl } }
+  locations: {},      // { <Cliniko business id>: { parking, access, phone, reviewUrl, bookingUrl } }
   practitioners: {},  // { <Cliniko practitioner id>: { bookingUrl } }
 };
 
@@ -71,7 +71,10 @@ export function normaliseBrand(b = {}) {
 
 export function normaliseSettings(raw = {}) {
   const locs = {}, pracs = {};
-  for (const [id, v] of Object.entries(raw.locations || {}).slice(0, 200)) if (/^\d{1,25}$/.test(id)) locs[id] = { parking: s(v?.parking, 200), bookingUrl: httpUrl(v?.bookingUrl) };
+  for (const [id, v] of Object.entries(raw.locations || {}).slice(0, 200)) if (/^\d{1,25}$/.test(id)) {
+    const l = { parking: s(v?.parking, 200), access: s(v?.access, 200), phone: s(v?.phone, 40), reviewUrl: httpUrl(v?.reviewUrl), bookingUrl: httpUrl(v?.bookingUrl) };
+    if (Object.values(l).some(Boolean)) locs[id] = l;
+  }
   for (const [id, v] of Object.entries(raw.practitioners || {}).slice(0, 500)) if (/^\d{1,25}$/.test(id) && httpUrl(v?.bookingUrl)) pracs[id] = { bookingUrl: httpUrl(v.bookingUrl) };
   const q = raw.quiet || {};
   return {
@@ -92,7 +95,33 @@ export const settingsOf = (clinic) => normaliseSettings(clinic?.settings || {});
 // else the clinic's, else the website. Read at send time, so a link changed in
 // Settings reaches emails already waiting to go.
 export function bookingUrlFor(st, d = {}) {
-  return (d.practitionerId && st.practitioners?.[d.practitionerId]?.bookingUrl)
+  const url = (d.practitionerId && st.practitioners?.[d.practitionerId]?.bookingUrl)
     || (d.businessId && st.locations?.[d.businessId]?.bookingUrl)
     || st.brand?.bookingUrl || st.brand?.website || "";
+  return prefillCliniko(url, d);
+}
+
+// A Cliniko online-booking page takes the location, practitioner and type in the
+// address, so the patient lands on "pick a time". Only fills what the link
+// doesn't already say, and only on Cliniko's own booking pages.
+export function prefillCliniko(url, d = {}) {
+  let u;
+  try { u = new URL(url); } catch { return url; }
+  if (u.protocol !== "https:" || !/(^|\.)cliniko\.com$/i.test(u.hostname) || !/^\/bookings\/?$/.test(u.pathname)) return url;
+  const add = { business_id: d.businessId, practitioner_id: d.practitionerId, appointment_type_id: d.typeId };
+  let changed = false;
+  for (const [k, v] of Object.entries(add)) if (v && /^\d{1,25}$/.test(String(v)) && !u.searchParams.has(k)) { u.searchParams.set(k, String(v)); changed = true; }
+  return changed ? u.toString() : url;
+}
+
+// What a location adds to an email: its parking, how to get in, its own phone
+// and review link. Read at send time like the booking link.
+export function locationFor(st, d = {}) {
+  const l = (d.businessId && st.locations?.[d.businessId]) || {};
+  return {
+    parking: l.parking || d.parking || "",
+    access: l.access || "",
+    phone: l.phone || st.brand?.phone || "",
+    reviewUrl: l.reviewUrl || st.brand?.reviewUrl || "",
+  };
 }

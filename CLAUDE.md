@@ -29,6 +29,31 @@
   keeps `practitionerId`/`businessId` of the visit (for lapsed, the last visit), not the link, so a
   link changed in Settings reaches emails already waiting. `{clinic_booking_url}` is always the clinic's.
   Set on Settings → Locations and Booking links (http(s) only; anything else is dropped).
+- What the proxy's emails needed (owner, 28 Nov: "create all the same emails in flow messenger rather
+  than me entering in everything"), all generic, all per message:
+  - `who.skipWords`: leave out appointment types whose NAME contains a word ("telehealth"); an
+    unknown type name never blocks.
+  - `who.reasons` (cancelled only): Cliniko's cancellation reason codes (`REASONS` in
+    src/messages.js: 10 feeling better, 20 condition worse, 30 sick, 31 COVID-19, 40 away, 60 work,
+    50 other, "none" = no reason given). One follow-up per reason is how the proxy's cohorts map.
+  - Cancelled timing can be `{mode:"day", days, hour}` ("3 days later at 10am") as well as
+    `{delayMins}`. The queue row keeps `dueAt`, and a row more than 3 days past it is skipped rather
+    than sent late.
+  - Per location (`settings.locations[id]`): parking, access ("Getting in"), phone, reviewUrl,
+    bookingUrl — `locationFor` fills {phone}/{review_url} and the details block from the visit's
+    location, falling back to the clinic's. The details block can show the appointment type
+    (`{t:"details", type:true}`) and links the address to Google Maps.
+  - A Cliniko booking page (https `*.cliniko.com` .../bookings) gets business_id / practitioner_id /
+    appointment_type_id added for the visit, unless the link already names them (`prefillCliniko`).
+- Import / export (Messages page): a JSON file `{app:"flow-messenger", version:1, clinic, messages,
+  brand, locations, practitioners}`. Import shows what's in the file first, then REPLACES the
+  messages (confirmed), merges the branding but keeps the current logo, merges locations and
+  practitioner links per id, and never touches test/live mode or the test address. Everything goes
+  through the same settings save, so normaliseSettings is the only gate. A clinic's own setup (e.g.
+  TBP's, built from tbp-cliniko-proxy's wording) is a FILE the clinic imports, never code in this repo.
+  Not carried over from the proxy (needs features FM doesn't have): NPS/review flow, birthday,
+  school holidays, receipts, invoice reminders/statements, calendar invites, manage-booking links,
+  per-patient pre-filled intake links, AI-written cohort bodies.
 - Tracking (`src/track.js`): HMAC tokens from MESSENGER_SEAL_KEY name one queue row; open pixel and
   signed click redirect in `api/t.js` (a tampered target is refused, never an open redirect);
   one-click List-Unsubscribe in `api/unsubscribe.js`; Resend webhook (`api/resend.js`, Svix signature,

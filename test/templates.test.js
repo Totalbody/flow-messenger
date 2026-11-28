@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderEmail, youtubeId, tagValues } from "../src/templates.js";
 import { BUILTINS, normaliseRule } from "../src/messages.js";
-import { settingsOf, normaliseBrand, normaliseSettings, bookingUrlFor } from "../src/settings.js";
+import { settingsOf, normaliseBrand, normaliseSettings, bookingUrlFor, locationFor } from "../src/settings.js";
 import { atLocal } from "../src/time.js";
 
 process.env.MESSENGER_SEAL_KEY ||= "test-key-0123456789-0123456789-0123456789";
@@ -103,4 +103,28 @@ test("a bad brand colour or font falls back instead of reaching the email", () =
 test("subject lines can't carry a line break", () => {
   const m = renderEmail(rule([], { content: { subject: "Hi {first_name}", blocks: [] } }), { ...d, firstName: "Sam\r\nBcc: x@y" }, brand, { now });
   assert.ok(!/[\r\n]/.test(m.subject));
+});
+
+test("Cliniko booking pages fill in the location, practitioner and type; other links are left alone", () => {
+  const s = normaliseSettings({ brand: { bookingUrl: "https://kowhai.au1.cliniko.com/bookings" }, practitioners: { "1001": { bookingUrl: "https://kowhai.au1.cliniko.com/bookings?practitioner_id=1001" } } });
+  const v = { practitionerId: "1002", businessId: "2001", typeId: "3001" };
+  assert.equal(bookingUrlFor(s, v), "https://kowhai.au1.cliniko.com/bookings?business_id=2001&practitioner_id=1002&appointment_type_id=3001");
+  assert.equal(bookingUrlFor(s, { ...v, practitionerId: "1001" }), "https://kowhai.au1.cliniko.com/bookings?practitioner_id=1001&business_id=2001&appointment_type_id=3001", "what the link already says wins");
+  assert.equal(bookingUrlFor(normaliseSettings({ brand: { bookingUrl: "https://book.example.nz" } }), v), "https://book.example.nz");
+  assert.equal(bookingUrlFor(normaliseSettings({ brand: { bookingUrl: "https://cliniko.com.evil.nz/bookings" } }), v), "https://cliniko.com.evil.nz/bookings");
+  assert.equal(bookingUrlFor(s, {}), "https://kowhai.au1.cliniko.com/bookings");
+});
+
+test("a location's own phone, review link, parking and getting-in notes", () => {
+  const s = normaliseSettings({ brand: { phone: "09 111 1111", reviewUrl: "https://g.page/r/clinic" },
+    locations: { "2001": { parking: "Free outside", access: "Side door by the pool", phone: "09 222 2222", reviewUrl: "https://g.page/r/south" }, "2002": { parking: "" } } });
+  assert.deepEqual(Object.keys(s.locations), ["2001"], "an empty location isn't stored");
+  const l = locationFor(s, { businessId: "2001" });
+  const m = renderEmail(rule([{ t: "text", text: "Ring {phone} or [review us]({review_url})" }, { t: "details", type: true }]), { ...d, ...l }, s.brand, { now });
+  assert.ok(m.html.includes("09 222 2222") && !m.html.includes("09 111 1111"));
+  assert.ok(m.html.includes("https://g.page/r/south"));
+  assert.ok(m.html.includes(">Getting in<") && m.html.includes("Side door by the pool") && m.html.includes(">Type<"));
+  assert.ok(m.html.includes("Get directions") && m.html.includes("google.com/maps/search"));
+  assert.ok(m.text.includes("Getting in: Side door by the pool"));
+  assert.equal(locationFor(s, { businessId: "2002" }).phone, "09 111 1111", "the clinic's when the location has none");
 });

@@ -50,6 +50,7 @@ p{margin:0}
 .banner{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--gold-soft);color:var(--gold);font-size:14px;margin-bottom:18px;border:1px solid #EBD9A5}
 .banner.info{background:var(--blue-soft);color:var(--blue);border-color:#CFDDEE}
 .banner b{font-weight:700}
+.banner > svg{width:18px;height:18px;flex:none;margin-top:1px}
 
 /* Cards and forms */
 .card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px}
