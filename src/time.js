@@ -37,7 +37,7 @@ export function atLocal(day, hh, mm, tz) {
 
 // "Tuesday 1 December at 9:30am"
 export function friendly(date, tz) {
-  const day = new Intl.DateTimeFormat("en-NZ", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(date);
+  const day = new Intl.DateTimeFormat("en-NZ", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(date).replace(",", "");
   const time = new Intl.DateTimeFormat("en-NZ", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true })
     .format(date).replace(/\s/g, "").toLowerCase();
   return `${day} at ${time}`;

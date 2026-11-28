@@ -1,15 +1,101 @@
-// Owner admin for the prototype: add a clinic, change its settings, preview
-// its emails, look at its queue. Gated by ADMIN_SECRET until clinics get logins.
+// The admin API behind index.html: clinics, their settings and message rules,
+// previews and test sends, uploads, the dashboard and the activity log.
+// Gated by ADMIN_SECRET until clinics get their own logins.
+import crypto from "node:crypto";
 import { db, ensureSchema } from "../src/db.js";
-import { seal } from "../src/seal.js";
+import { seal, open } from "../src/seal.js";
 import { client } from "../src/cliniko.js";
-import { settingsOf } from "../src/settings.js";
-import { renderEmail, MESSAGES } from "../src/templates.js";
-import { checkClinic, sendDue } from "../src/engine.js";
+import { settingsOf, normaliseSettings } from "../src/settings.js";
+import { renderEmail } from "../src/templates.js";
+import { TRIGGERS, TAGS, BLOCK_TYPES, BUILTINS, normaliseRule, starterFor } from "../src/messages.js";
+import { FONTS } from "../src/fonts.js";
+import { describe } from "../src/triggers.js";
+import { checkClinic, sendDue, sendTest } from "../src/engine.js";
+import { appUrl } from "../src/track.js";
+import { localDay, addDays, atLocal, friendly } from "../src/time.js";
 import { bearer, secretMatches, readBody } from "../src/auth.js";
 
-const SAMPLE = { firstName: "Sam", when: "Tuesday 1 December at 9:30am", practitioner: "Riley Morgan", location: "12 Example Rd, Ponsonby", parking: "Free on-street parking outside" };
-const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.shard, active: c.active, checkedAt: c.checked_at, settings: settingsOf(c) });
+const MAX_IMAGE = 1_500_000;
+
+function withSummaries(s) {
+  return { ...s, messages: s.messages.map((m) => ({ ...m, builtin: BUILTINS.some((b) => b.id === m.id), summary: describe(m) })) };
+}
+const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.shard, active: c.active, checkedAt: c.checked_at, createdAt: c.created_at, settings: withSummaries(settingsOf(c)) });
+
+// Made-up details for previews, timed so {day} reads naturally for each kind of message.
+function sample(rule, clinic, s, now = new Date()) {
+  const tz = clinic.timezone, today = localDay(now, tz);
+  const offset = { booked: 6, before: rule.timing?.mode === "hours" ? 0 : rule.timing?.days || 1, after: 0, cancelled: 3, dna: 0, lapsed: -7 * (rule.timing?.weeks || 8) }[rule.trigger] ?? 1;
+  let start = atLocal(addDays(today, offset), 9, 30, tz);
+  if (rule.trigger === "before" && rule.timing?.mode === "hours") start = new Date(now.getTime() + rule.timing.hours * 3600e3);
+  const loc = Object.entries(s.locations || {})[0];
+  return {
+    clinic: s.brand.displayName || clinic.name, tz, firstName: "Sam", lastName: "Taylor",
+    startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 30 * 60e3).toISOString(), when: friendly(start, tz),
+    practitioner: "Riley Morgan", appointmentType: "Initial consultation",
+    location: s.brand.address || "12 Example Road, Kowhai Bay", parking: loc?.[1]?.parking || "Free parking outside",
+  };
+}
+
+const IMG = [
+  ["image/png", (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47],
+  ["image/jpeg", (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
+  ["image/gif", (b) => b.slice(0, 4).toString("latin1") === "GIF8"],
+  ["image/webp", (b) => b.slice(0, 4).toString("latin1") === "RIFF" && b.slice(8, 12).toString("latin1") === "WEBP"],
+];
+
+async function dashboard(clinic, days) {
+  const p = [clinic.id, days];
+  const win = `clinic_id=$1 AND ref NOT LIKE 'test@%' AND coalesce(sent_at, send_at) >= now() - make_interval(days => $2::int) AND status <> 'pending'`;
+  const [tot, byKind, daily, upcoming, reasons] = await Promise.all([
+    db().query(`SELECT count(*) FILTER (WHERE status='sent')::int sent, count(opened_at) FILTER (WHERE status='sent')::int opened,
+      count(clicked_at) FILTER (WHERE status='sent')::int clicked, count(bounced_at) FILTER (WHERE NOT test)::int bounced,
+      count(complained_at) FILTER (WHERE NOT test)::int complained, count(unsubscribed_at) FILTER (WHERE NOT test)::int unsubscribed, count(*) FILTER (WHERE status='skipped')::int skipped, count(*) FILTER (WHERE status='failed')::int failed,
+      count(*) FILTER (WHERE status='sent' AND test)::int test_sent, count(delivered_at)::int delivered FROM queue WHERE ${win}`, p),
+    db().query(`SELECT kind, count(*) FILTER (WHERE status='sent')::int sent, count(opened_at) FILTER (WHERE status='sent')::int opened,
+      count(clicked_at) FILTER (WHERE status='sent')::int clicked, count(*) FILTER (WHERE status='skipped')::int skipped, max(sent_at) last_sent
+      FROM queue WHERE ${win} GROUP BY kind`, p),
+    db().query(`SELECT to_char((sent_at AT TIME ZONE $3)::date, 'YYYY-MM-DD') d, count(*)::int sent, count(opened_at)::int opened, count(clicked_at)::int clicked
+      FROM queue WHERE clinic_id=$1 AND status='sent' AND ref NOT LIKE 'test@%' AND sent_at >= now() - make_interval(days => $2::int) GROUP BY 1 ORDER BY 1`, [...p, clinic.timezone]),
+    db().query(`SELECT id, kind, send_at, data->>'firstName' first_name, data->>'lastName' last_name, data->>'when' "when", (SELECT count(*) FROM queue WHERE clinic_id=$1 AND status='pending')::int total
+      FROM queue WHERE clinic_id=$1 AND status='pending' ORDER BY send_at LIMIT 8`, [clinic.id]),
+    db().query(`SELECT reason, count(*)::int n FROM queue WHERE ${win} AND status='skipped' GROUP BY reason ORDER BY n DESC LIMIT 6`, p),
+  ]);
+  return { days, totals: tot.rows[0], byKind: byKind.rows, daily: daily.rows, upcoming: upcoming.rows, pending: upcoming.rows[0]?.total || 0, skippedReasons: reasons.rows };
+}
+
+async function activity(clinic, f) {
+  const where = ["clinic_id=$1"], p = [clinic.id];
+  const add = (sql, v) => { p.push(v); where.push(sql.replace("?", `$${p.length}`)); };
+  const st = { scheduled: "status='pending'", sent: "status='sent'", opened: "opened_at IS NOT NULL", clicked: "clicked_at IS NOT NULL", notsent: "status='skipped'", failed: "status='failed'", bounced: "(bounced_at IS NOT NULL OR complained_at IS NOT NULL)", unsubscribed: "unsubscribed_at IS NOT NULL", tests: "ref LIKE 'test@%'" }[f.status];
+  if (st) where.push(st);
+  if (f.kind) add("kind = ?", String(f.kind));
+  if (f.q) {
+    p.push(`%${String(f.q).trim().slice(0, 80)}%`);
+    const n = `$${p.length}`;
+    where.push(`(to_email ILIKE ${n} OR (coalesce(data->>'firstName','') || ' ' || coalesce(data->>'lastName','')) ILIKE ${n} OR subject ILIKE ${n})`);
+  }
+  const offset = Math.max(0, Math.min(5000, Number(f.offset) || 0));
+  const { rows } = await db().query(
+    `SELECT id, kind, trigger, status, reason, to_email, subject, send_at, sent_at, test, opened_at, opens, clicked_at, clicks, delivered_at, bounced_at, complained_at, unsubscribed_at,
+      ref LIKE 'test@%' AS test_send, data->>'firstName' first_name, data->>'lastName' last_name, data->>'when' "when", data->>'appointmentType' appointment_type
+     FROM queue WHERE ${where.join(" AND ")} ORDER BY coalesce(sent_at, send_at) DESC, id DESC LIMIT 51 OFFSET ${offset}`, p);
+  return { rows: rows.slice(0, 50), more: rows.length > 50 };
+}
+
+async function lists(clinic) {
+  const api = client(open(clinic.cliniko_key, `clinic:${clinic.id}`));
+  const [types, pracs, biz] = await Promise.all([
+    api.all("/appointment_types?per_page=100", "appointment_types", 5),
+    api.all("/practitioners?per_page=100", "practitioners", 5),
+    api.all("/businesses?per_page=100", "businesses", 3),
+  ]);
+  return {
+    types: types.filter((t) => !t.archived_at).map((t) => ({ id: String(t.id), name: t.name })),
+    practitioners: pracs.map((x) => ({ id: String(x.id), name: [x.title, x.first_name, x.last_name].filter(Boolean).join(" ") })),
+    locations: biz.map((b) => ({ id: String(b.id), name: b.business_name || b.display_name || "Clinic", address: [b.address_1, b.city].filter(Boolean).join(", ") })),
+  };
+}
 
 export default async function handler(req, res) {
   if (!secretMatches(bearer(req), process.env.ADMIN_SECRET)) return res.status(401).json({ error: "Wrong admin password." });
@@ -17,19 +103,43 @@ export default async function handler(req, res) {
     await ensureSchema();
     const action = req.query.action || "";
     if (req.method === "GET") {
-      if (action === "queue") {
-        const { rows } = await db().query("SELECT id, kind, status, reason, to_email, subject, send_at, sent_at, data->>'firstName' AS first_name, data->>'when' AS \"when\" FROM queue WHERE clinic_id=$1 ORDER BY send_at DESC LIMIT 100", [req.query.id]);
+      if (!action) {
+        const { rows } = await db().query("SELECT * FROM clinics ORDER BY id");
+        return res.json({
+          clinics: rows.map(pub),
+          meta: {
+            triggers: TRIGGERS, tags: TAGS, blockTypes: BLOCK_TYPES, builtins: BUILTINS,
+            fonts: Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, { label: v.label, stack: v.stack, google: !!v.g }])),
+            dryRun: process.env.MESSENGER_DRY_RUN === "1", fromEmail: process.env.FROM_EMAIL || "", appUrl: appUrl(req),
+            webhook: !!process.env.RESEND_WEBHOOK_SECRET,
+          },
+        });
+      }
+      const { rows: [clinic] } = await db().query("SELECT * FROM clinics WHERE id=$1", [req.query.id]);
+      if (!clinic) return res.status(404).json({ error: "No such clinic." });
+      if (action === "dashboard") return res.json(await dashboard(clinic, [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30));
+      if (action === "activity") return res.json(await activity(clinic, req.query));
+      if (action === "lists") {
+        try { return res.json(await lists(clinic)); } catch (e) { return res.json({ types: [], practitioners: [], locations: [], error: `Couldn't read Cliniko: ${e.message}` }); }
+      }
+      if (action === "assets") {
+        const { rows } = await db().query("SELECT id, hash, mime, size, name, created_at FROM assets WHERE clinic_id=$1 ORDER BY id DESC LIMIT 60", [clinic.id]);
+        return res.json({ assets: rows.map((a) => ({ ref: `${a.id}.${a.hash}`, name: a.name, size: a.size, mime: a.mime })) });
+      }
+      if (action === "suppression") {
+        const { rows } = await db().query("SELECT email, scope, reason, created_at FROM suppression WHERE clinic_id=$1 ORDER BY created_at DESC LIMIT 500", [clinic.id]);
         return res.json({ rows });
       }
-      const { rows } = await db().query("SELECT * FROM clinics ORDER BY id");
-      return res.json({ clinics: rows.map(pub), kinds: Object.keys(MESSAGES) });
+      if (action === "starter") return res.json({ rule: { ...starterFor(String(req.query.trigger || "booked")), summary: "" } });
+      return res.status(400).json({ error: "Unknown action." });
     }
     if (req.method !== "POST") return res.status(405).end();
-    const b = await readBody(req);
+    const b = await readBody(req, 3_000_000);
 
     if (action === "create") {
       const key = String(b.key || "").trim();
-      const api = client(key); // throws a plain sentence for a wrong-shaped key
+      let api;
+      try { api = client(key); } catch (e) { return res.status(400).json({ error: e.message }); }
       let biz;
       try { biz = await api.get("/businesses?per_page=1"); } catch { return res.status(400).json({ error: "Cliniko didn't accept that key." }); }
       const name = String(b.name || biz.businesses?.[0]?.business_name || "New clinic").slice(0, 120);
@@ -38,7 +148,8 @@ export default async function handler(req, res) {
       const c = await db().connect();
       try {
         await c.query("BEGIN");
-        const { rows } = await c.query("INSERT INTO clinics (name, timezone, shard, cliniko_key, settings) VALUES ($1,$2,$3,'pending',$4) RETURNING *", [name, tz, api.shard, { testEmail: b.testEmail || null }]);
+        const { rows } = await c.query("INSERT INTO clinics (name, timezone, shard, cliniko_key, settings) VALUES ($1,$2,$3,'pending',$4) RETURNING *",
+          [name, tz, api.shard, normaliseSettings({ testEmail: b.testEmail || "" })]);
         await c.query("UPDATE clinics SET cliniko_key=$2 WHERE id=$1", [rows[0].id, seal(key, `clinic:${rows[0].id}`)]);
         await c.query("COMMIT");
         return res.json({ clinic: pub(rows[0]) });
@@ -47,21 +158,50 @@ export default async function handler(req, res) {
 
     const { rows: [clinic] } = await db().query("SELECT * FROM clinics WHERE id=$1", [b.id]);
     if (!clinic) return res.status(404).json({ error: "No such clinic." });
+    const draft = () => normaliseSettings({ ...settingsOf(clinic), ...(b.settings || {}) });
+    const ruleOf = () => normaliseRule(b.rule, BUILTINS.find((m) => m.id === b.rule?.id));
 
     if (action === "settings") {
-      const merged = { ...clinic.settings, ...(b.settings || {}) };
-      if (merged.mode !== "live") merged.mode = "test";
-      await db().query("UPDATE clinics SET settings=$2, active=coalesce($3, active) WHERE id=$1", [clinic.id, merged, typeof b.active === "boolean" ? b.active : null]);
-      return res.json({ ok: true });
+      const next = draft();
+      const name = typeof b.name === "string" && b.name.trim() ? b.name.trim().slice(0, 120) : null;
+      const { rows: [c] } = await db().query("UPDATE clinics SET settings=$2, active=coalesce($3, active), name=coalesce($4, name) WHERE id=$1 RETURNING *",
+        [clinic.id, next, typeof b.active === "boolean" ? b.active : null, name]);
+      // A message switched off takes its scheduled emails with it.
+      const on = new Set(next.messages.filter((m) => m.on).map((m) => m.id));
+      await db().query("UPDATE queue SET status='skipped', reason='message switched off' WHERE clinic_id=$1 AND status='pending' AND NOT (kind = ANY($2))", [clinic.id, [...on]]);
+      return res.json({ clinic: pub(c) });
     }
     if (action === "preview") {
-      const s = settingsOf({ settings: { ...clinic.settings, ...(b.settings || {}) } });
-      const kind = MESSAGES[b.kind] ? b.kind : "welcome";
-      return res.json(renderEmail(kind, { ...SAMPLE, clinic: s.brand.displayName || clinic.name }, s.brand));
+      const s = draft(), rule = ruleOf();
+      const mail = renderEmail(rule, sample(rule, clinic, s), s.brand, { appUrl: appUrl(req) });
+      return res.json({ ...mail, summary: describe(rule, b.names || {}) });
+    }
+    if (action === "test-send") {
+      const s = draft(), rule = ruleOf();
+      try { return res.json(await sendTest({ clinic, rule, settings: s, data: sample(rule, clinic, s), app: appUrl(req) })); }
+      catch (e) { return res.status(400).json({ error: e.message }); }
+    }
+    if (action === "upload") {
+      const m = /^data:([a-z/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.dataUrl || ""));
+      if (!m) return res.status(400).json({ error: "That isn't a picture we can use." });
+      const bytes = Buffer.from(m[2], "base64");
+      if (bytes.length > MAX_IMAGE) return res.status(400).json({ error: "That picture is too big (1.5 MB at most)." });
+      const kind = IMG.find(([, test]) => test(bytes));
+      if (!kind) return res.status(400).json({ error: "Please use a PNG, JPEG, GIF or WebP picture." });
+      const hash = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+      const { rows: [a] } = await db().query(
+        `INSERT INTO assets (clinic_id, hash, mime, size, bytes, name) VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (clinic_id, hash) DO UPDATE SET name=coalesce(EXCLUDED.name, assets.name) RETURNING id, hash`,
+        [clinic.id, hash, kind[0], bytes.length, bytes, String(b.name || "").slice(0, 120) || null]);
+      return res.json({ ref: `${a.id}.${a.hash}`, url: `${appUrl(req)}/api/img?i=${a.id}.${a.hash}` });
+    }
+    if (action === "unsuppress") {
+      await db().query("DELETE FROM suppression WHERE clinic_id=$1 AND email=lower($2)", [clinic.id, String(b.email || "")]);
+      return res.json({ ok: true });
     }
     if (action === "run") {
       const check = await checkClinic(clinic);
-      const sent = await sendDue({ budgetMs: 20_000 });
+      const sent = await sendDue({ budgetMs: 20_000, app: appUrl(req) });
       return res.json({ check, sent });
     }
     return res.status(400).json({ error: "Unknown action." });
