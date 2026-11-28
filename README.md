@@ -1,17 +1,31 @@
 # Flow Messenger
 
-Automatic patient emails for Cliniko clinics: welcome, confirmation and reminder so far.
+Automatic patient emails for Cliniko clinics. Each clinic sets up its own messages — welcome,
+confirmation, reminder, thank you, cancellation, missed appointment, "haven't seen you in a while",
+plus any of its own — with its own logo, colours, fonts, pictures and video links, and sees what was
+sent, opened and clicked.
 
 ## How it works
 - `api/cron.js` runs every 5 minutes (Vercel cron). For each clinic it asks Cliniko which
-  appointments changed since the last check, plus everything booked tomorrow.
-- `src/triggers.js` decides what each appointment needs and when (pure, tested).
-- Matches go into the `queue` table with a send time. Its unique key (clinic, message, appointment
-  + start time) means nobody gets the same email twice. Cancelled or moved visits drop their
-  pending messages.
-- Due rows are rendered by `src/templates.js` (one shared layout) and sent through Resend.
-- New clinics start in **test mode**: every email goes to the clinic's test address, with the
-  patient's address in the subject. Switch to Live on the admin page.
+  appointments changed since the last check (cancelled ones are read separately — Cliniko hides
+  them from the plain list), plus the days the clinic's messages look ahead to.
+- Messages are rules (`src/messages.js`): a trigger (booked, before, after, cancelled, missed,
+  not seen for N weeks), a timing, who gets it (new/returning patients, appointment types,
+  practitioners, locations) and a list of content blocks (heading, text, button, picture, video,
+  appointment details, line, space).
+- `src/triggers.js` (pure, tested) decides what each appointment needs and when. Matches go into
+  the `queue` table; its unique key (clinic, message, appointment + start time) means nobody gets
+  the same email twice. Each row is checked against Cliniko again just before it sends, so a
+  cancelled, moved or rebooked visit doesn't get a stale email.
+- `src/templates.js` renders the blocks in the clinic's branding; Resend sends them.
+- Tracking: a small picture counts opens (an estimate — mail apps differ), links go through a
+  signed redirect (`api/t.js`) that counts clicks and can't be used as an open redirect, and every
+  email carries a one-click unsubscribe (`api/unsubscribe.js`). Bounces and complaints come from
+  Resend's webhook (`api/resend.js`).
+- New clinics start in **test mode**: every email goes to the clinic's test address with
+  "[Test]" in the subject, and an unsubscribe from a test email stops nobody. Live is chosen on
+  purpose in Settings.
+- Nothing sends between the clinic's quiet hours (default 9pm–8am, clinic time).
 
 ## Set up on Vercel
 1. New Vercel project from this repo (no framework, region syd1).
@@ -19,9 +33,17 @@ Automatic patient emails for Cliniko clinics: welcome, confirmation and reminder
 3. Environment variables:
    - `CRON_SECRET` — any long random string (Vercel's cron sends it automatically)
    - `ADMIN_SECRET` — the password for the admin page
-   - `MESSENGER_SEAL_KEY` — 32+ random characters; encrypts Cliniko keys. Never change it later.
-   - `RESEND_API_KEY` and `FROM_EMAIL` (e.g. `hello@yourdomain`, a domain verified in Resend)
+   - `MESSENGER_SEAL_KEY` — 32+ random characters; encrypts Cliniko keys and signs tracking
+     links. Never change it later.
+   - `RESEND_API_KEY` and `FROM_EMAIL` (e.g. `messages@yourdomain`, a domain verified in Resend).
+     Each email goes out as "<Clinic name> <FROM_EMAIL>".
    - optional `MESSENGER_DRY_RUN=1` to record sends without emailing anyone
+   - optional `APP_URL` — the public address for tracking, pictures and unsubscribe links.
+     Unset, the project's production address is used (`VERCEL_PROJECT_PRODUCTION_URL`), which
+     Vercel's standard protection leaves public. Never point it at a per-deployment URL: those
+     sit behind Vercel's login, so patients' links would break.
+   - optional `RESEND_WEBHOOK_SECRET` — from a Resend webhook pointed at `/api/resend`
+     (events: delivered, bounced, complained). Without it bounces aren't recorded.
 4. Open the site, sign in with `ADMIN_SECRET`, add a clinic with its Cliniko key and a test address.
 
 ## Tests

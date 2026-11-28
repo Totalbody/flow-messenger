@@ -1,98 +1,16 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Flow Messenger</title><meta name="robots" content="noindex">
-<style>
-:root{--bg:#F6F8F7;--card:#fff;--ink:#16231E;--muted:#52615A;--line:#DCE3DF;--accent:#1F6F55;--soft:#E2F0EA;--warn:#A64B08}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,sans-serif}
-.wrap{max-width:1200px;margin:0 auto;padding:24px 16px 64px;display:grid;gap:20px}
-h1{margin:0;font-size:26px}h2{margin:0 0 12px;font-size:18px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
-label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
-input,select{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px}
-input[type=color]{padding:3px;height:40px}
-button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:10px 16px;background:var(--accent);color:#fff;cursor:pointer}
-button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-.cols{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
-@media(max-width:900px){.cols{grid-template-columns:1fr}}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.msg{font-size:14px;color:var(--muted)}.err{color:#b81e4e}
-iframe{width:100%;height:700px;border:0;background:#fff;border-radius:10px}
-table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
-.pill{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--soft);color:var(--accent)}
-.pill.skipped,.pill.failed{background:#FDECDD;color:var(--warn)}
-.tbl{overflow-x:auto}
-.stack{display:grid;gap:20px}[hidden]{display:none!important}
-</style></head><body><div class="wrap">
-<header class="row" style="justify-content:space-between"><h1>Flow Messenger</h1><span class="msg" id="who"></span></header>
-
-<div class="card" id="gate"><h2>Sign in</h2><div class="row"><input id="secret" type="password" placeholder="Admin password"><button id="go">Open</button></div><p class="msg err" id="gerr"></p></div>
-
-<div id="app" hidden class="stack">
-  <div class="card"><h2>Clinics</h2><div class="row" id="list"></div>
-    <details style="margin-top:12px"><summary>Add a clinic</summary>
-      <div class="grid" style="margin-top:12px">
-        <label>Cliniko API key<input id="nkey" type="password" autocomplete="off"></label>
-        <label>Clinic name (optional)<input id="nname"></label>
-        <label>Timezone<input id="ntz" value="Pacific/Auckland"></label>
-        <label>Send test emails to<input id="ntest" type="email"></label>
-      </div><div class="row" style="margin-top:12px"><button id="add">Add clinic</button><span class="msg" id="addmsg"></span></div>
-    </details>
-  </div>
-
-  <div class="cols" id="clinic" hidden>
-    <div class="card" style="display:grid;gap:12px">
-      <h2 id="cname"></h2>
-      <label>Sending<select id="mode"><option value="test">Test mode: every email goes to the test address</option><option value="live">Live: emails go to patients</option></select></label>
-      <label>Test address<input id="testEmail" type="email"></label>
-      <label>Brand colour<input id="colour" type="color"></label>
-      <label>Header<select id="header"><option value="solid">Solid colour band</option><option value="light">Light, line under logo</option><option value="banner">Gradient banner</option></select></label>
-      <label>Heading font<select id="font"><option value="serif">Classic serif</option><option value="sans">Clean sans</option></select></label>
-      <label>Logo image URL (optional)<input id="logo" placeholder="https://…/logo.png"></label>
-      <label>Footer address<input id="address"></label>
-      <label>Footer phone<input id="phone"></label>
-      <label>Replies go to<input id="email" type="email"></label>
-      <fieldset style="border:1px solid var(--line);border-radius:9px;display:grid;gap:6px"><legend class="msg">Messages</legend>
-        <label class="row"><input type="checkbox" id="m_welcome"> Welcome (new patient's first visit)</label>
-        <label class="row"><input type="checkbox" id="m_confirmation"> Confirmation (any other booking)</label>
-        <label class="row"><input type="checkbox" id="m_reminder"> Reminder, the day before at <input id="rhour" type="number" min="6" max="20" style="width:70px">:00</label>
-      </fieldset>
-      <div class="row"><button id="save">Save</button><button class="ghost" id="run">Check Cliniko now</button></div>
-      <p class="msg" id="smsg"></p>
-    </div>
-    <div style="display:grid;gap:20px;min-width:0">
-      <div class="card"><div class="row" id="kinds" style="margin-bottom:10px"></div><p class="msg" id="subject"></p><iframe id="pv" sandbox="" title="Email preview"></iframe></div>
-      <div class="card"><h2>Queue</h2><div class="tbl"><table><thead><tr><th>Message</th><th>Patient</th><th>Appointment</th><th>Send at</th><th>Status</th></tr></thead><tbody id="queue"></tbody></table></div></div>
-    </div>
-  </div>
-</div></div>
-<script>
-const $=id=>document.getElementById(id);
-let secret=""; try{secret=sessionStorage.getItem("fm_secret")||""}catch{}
-let clinics=[],kinds=[],cur=null,kind="welcome";
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const when=d=>d?new Date(d).toLocaleString("en-NZ",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):"";
-async function api(path,body){const r=await fetch("/api/clinics"+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j}
-async function load(){const j=await api("");clinics=j.clinics;kinds=j.kinds;$("gate").hidden=true;$("app").hidden=false;
-  $("list").innerHTML=clinics.map(c=>`<button class="${cur&&cur.id===c.id?"":"ghost"}" data-id="${c.id}">${esc(c.name)}</button>`).join("")||'<span class="msg">No clinics yet.</span>';
-  if(cur)pick(cur.id)}
-$("list").onclick=e=>{const b=e.target.closest("button");if(b)pick(+b.dataset.id)};
-function pick(id){cur=clinics.find(c=>c.id==id);$("clinic").hidden=false;const s=cur.settings;$("cname").textContent=cur.name;
-  $("mode").value=s.mode;$("testEmail").value=s.testEmail||"";$("colour").value=s.brand.colour;$("header").value=s.brand.header;$("font").value=s.brand.font;
-  $("logo").value=s.brand.logo||"";$("address").value=s.brand.address;$("phone").value=s.brand.phone;$("email").value=s.brand.email;
-  for(const k of ["welcome","confirmation","reminder"])$("m_"+k).checked=s.messages[k].on;$("rhour").value=s.messages.reminder.hour;
-  $("kinds").innerHTML=kinds.map(k=>`<button class="${k===kind?"":"ghost"}" data-k="${k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join("");
-  preview();queue();document.querySelectorAll("#list button").forEach(b=>b.className=b.dataset.id==id?"":"ghost")}
-$("kinds").onclick=e=>{const b=e.target.closest("button");if(b){kind=b.dataset.k;document.querySelectorAll("#kinds button").forEach(x=>x.className=x===b?"":"ghost");preview()}};
-function form(){return{mode:$("mode").value,testEmail:$("testEmail").value.trim()||null,
-  brand:{...cur.settings.brand,colour:$("colour").value,header:$("header").value,font:$("font").value,logo:$("logo").value.trim()||null,address:$("address").value,phone:$("phone").value,email:$("email").value.trim()},
-  messages:{welcome:{on:$("m_welcome").checked},confirmation:{on:$("m_confirmation").checked},reminder:{on:$("m_reminder").checked,hour:+$("rhour").value||10}}}}
-let t;function preview(){clearTimeout(t);t=setTimeout(async()=>{try{const m=await api("?action=preview",{id:cur.id,kind,settings:form()});$("pv").srcdoc=m.html;$("subject").textContent="Subject: "+m.subject}catch(e){$("subject").textContent=e.message}},150)}
-document.querySelectorAll("#clinic input,#clinic select").forEach(el=>el.addEventListener("input",preview));
-async function queue(){const j=await api("?action=queue&id="+cur.id);$("queue").innerHTML=j.rows.map(r=>`<tr><td>${esc(r.kind)}</td><td>${esc(r.first_name)} <span class="msg">${esc(r.to_email||"")}</span></td><td>${esc(r.when)}</td><td>${when(r.sent_at||r.send_at)}</td><td><span class="pill ${esc(r.status)}">${esc(r.status)}</span> <span class="msg">${esc(r.reason||"")}</span></td></tr>`).join("")||'<tr><td colspan="5" class="msg">Nothing queued yet. Press “Check Cliniko now”, or wait for the next 5-minute run.</td></tr>'}
-$("save").onclick=async()=>{try{if($("mode").value==="live"&&!confirm("Send real emails to patients?"))return;await api("?action=settings",{id:cur.id,settings:form()});$("smsg").textContent="Saved.";await load()}catch(e){$("smsg").textContent=e.message}};
-$("run").onclick=async()=>{$("smsg").textContent="Checking…";try{const j=await api("?action=run",{id:cur.id});$("smsg").textContent=`Changed ${j.check.changed}, tomorrow ${j.check.upcoming}, queued ${j.check.queued}, sent ${j.sent.sent}.`;queue()}catch(e){$("smsg").textContent=e.message}};
-$("add").onclick=async()=>{$("addmsg").textContent="Checking the key…";try{const j=await api("?action=create",{key:$("nkey").value,name:$("nname").value,timezone:$("ntz").value,testEmail:$("ntest").value});$("nkey").value="";$("addmsg").textContent="Added.";cur=j.clinic;await load()}catch(e){$("addmsg").textContent=e.message}};
-$("go").onclick=async()=>{secret=$("secret").value;try{sessionStorage.setItem("fm_secret",secret)}catch{};try{await load()}catch(e){$("gerr").textContent=e.message}};
-if(secret)load().catch(()=>{});
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Flow Messenger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800&display=swap" rel="stylesheet" media="print" id="uifont">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="root"><div class="gate"><p class="muted">Loading…</p></div></div>
+</body>
+</html>

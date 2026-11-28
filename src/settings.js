@@ -1,25 +1,85 @@
 // Every clinic setting has a default, so a new clinic works on day one.
-export const DEFAULTS = {
-  brand: { colour: "#1f6f55", header: "solid", font: "serif", logo: null, address: "", phone: "", email: "", website: "" },
-  sender: { fromName: null, replyTo: null },
-  messages: {
-    welcome: { on: true },
-    confirmation: { on: true },
-    reminder: { on: true, hour: 10 },
-  },
-  quiet: { from: 21, to: 8 },
-  mode: "test",       // "test" sends every message to testEmail; "live" sends to patients
-  testEmail: null,
-  firstVisitWords: ["initial", "new patient", "first"],
+// settingsOf() always hands back clean values; anything saved from the admin
+// page goes through the same functions, so nothing odd reaches an email.
+import { messagesOf, cleanUrl, cleanImage } from "./messages.js";
+import { fontKey } from "./fonts.js";
+
+export const BRAND = {
+  displayName: "",
+  colour: "#1f6f55",      // header band, accents
+  buttonColour: "",        // blank = the brand colour
+  background: "#f3f5f4",   // around the email
+  card: "#ffffff",         // the email itself
+  text: "#34433d",
+  heading: "#16231e",
+  header: "solid",         // solid | light | banner | plain
+  headingFont: "georgia",
+  bodyFont: "arial",
+  logo: "",                // an uploaded image ("<id>.<hash>") or an https address
+  logoSize: "m",           // s | m | l
+  logoAlign: "left",       // left | center
+  showName: true,          // the clinic name beside the logo
+  buttonShape: "rounded",  // rounded | pill | square
+  corners: "rounded",      // rounded | square
+  address: "", phone: "", email: "", website: "",
+  bookingUrl: "", reviewUrl: "",
+  footerNote: "",
 };
 
-export function settingsOf(clinic) {
-  const s = clinic?.settings || {};
+export const DEFAULTS = {
+  brand: BRAND,
+  sender: { fromName: "", replyTo: "" },
+  quiet: { from: 21, to: 8 },
+  mode: "test",       // "test" sends every message to testEmail; "live" sends to patients
+  testEmail: "",
+  locations: {},      // { <Cliniko business id>: { parking } }
+};
+
+const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v || "")) ? String(v).toLowerCase() : d);
+const pick = (v, list, d) => (list.includes(v) ? v : d);
+const s = (v, max) => String(v ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, max);
+const email = (v) => { const x = s(v, 200); return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(x) ? x : ""; };
+const hour = (v, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 23 ? n : d; };
+
+export function normaliseBrand(b = {}) {
   return {
-    ...DEFAULTS, ...s,
-    brand: { ...DEFAULTS.brand, ...(s.brand || {}) },
-    sender: { ...DEFAULTS.sender, ...(s.sender || {}) },
-    messages: Object.fromEntries(Object.entries(DEFAULTS.messages).map(([k, v]) => [k, { ...v, ...((s.messages || {})[k] || {}) }])),
-    quiet: { ...DEFAULTS.quiet, ...(s.quiet || {}) },
+    displayName: s(b.displayName, 120),
+    colour: hex(b.colour, BRAND.colour),
+    buttonColour: b.buttonColour ? hex(b.buttonColour, "") : "",
+    background: hex(b.background, BRAND.background),
+    card: hex(b.card, BRAND.card),
+    text: hex(b.text, BRAND.text),
+    heading: hex(b.heading, BRAND.heading),
+    header: pick(b.header, ["solid", "light", "banner", "plain"], "solid"),
+    headingFont: fontKey(b.headingFont || b.font, BRAND.headingFont),
+    bodyFont: fontKey(b.bodyFont, BRAND.bodyFont),
+    logo: cleanImage(b.logo),
+    logoSize: pick(b.logoSize, ["s", "m", "l"], "m"),
+    logoAlign: pick(b.logoAlign, ["left", "center"], "left"),
+    showName: b.showName !== false,
+    buttonShape: pick(b.buttonShape, ["rounded", "pill", "square"], "rounded"),
+    corners: pick(b.corners, ["rounded", "square"], "rounded"),
+    address: s(b.address, 200), phone: s(b.phone, 40), email: email(b.email),
+    website: cleanUrl(b.website).startsWith("http") ? cleanUrl(b.website) : "",
+    bookingUrl: cleanUrl(b.bookingUrl).startsWith("http") ? cleanUrl(b.bookingUrl) : "",
+    reviewUrl: cleanUrl(b.reviewUrl).startsWith("http") ? cleanUrl(b.reviewUrl) : "",
+    footerNote: String(b.footerNote ?? "").slice(0, 500),
   };
 }
+
+export function normaliseSettings(raw = {}) {
+  const locs = {};
+  for (const [id, v] of Object.entries(raw.locations || {})) if (/^\d{1,25}$/.test(id)) locs[id] = { parking: s(v?.parking, 200) };
+  const q = raw.quiet || {};
+  return {
+    brand: normaliseBrand(raw.brand),
+    sender: { fromName: s(raw.sender?.fromName, 80), replyTo: email(raw.sender?.replyTo) },
+    messages: messagesOf(raw.messages),
+    quiet: { from: hour(q.from, 21), to: hour(q.to, 8) },
+    mode: raw.mode === "live" ? "live" : "test",
+    testEmail: email(raw.testEmail),
+    locations: locs,
+  };
+}
+
+export const settingsOf = (clinic) => normaliseSettings(clinic?.settings || {});

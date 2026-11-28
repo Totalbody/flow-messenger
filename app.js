@@ -1,0 +1,801 @@
+// Flow Messenger admin. No framework: each page is rendered from state into
+// #page, and every control talks back through data- attributes and a few
+// delegated listeners (the page's CSP allows no inline handlers).
+"use strict";
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const plural = (n, w, ws = w + "s") => `${n} ${n === 1 ? w : ws}`;
+
+const S = {
+  secret: sessionStorage.getItem("fm_secret") || "",
+  meta: null, clinics: [], cid: null,
+  lists: null, assets: null, dash: null, days: Number(localStorage.getItem("fm_days")) || 30,
+  edit: null, brand: null, set: null, ui: {}, dirty: false, route: "",
+  act: { status: "", kind: "", q: "", rows: [], more: false },
+};
+const clinic = () => S.clinics.find((c) => String(c.id) === String(S.cid)) || null;
+const tz = () => clinic()?.timezone || "Pacific/Auckland";
+
+/* ---------- icons ---------- */
+const P = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  logo: P('<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>'),
+  overview: P('<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>'),
+  messages: P('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+  branding: P('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.9l-.4-1A1.6 1.6 0 0 1 14.3 16H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>'),
+  activity: P('<path d="M3 12h4l3 7 4-14 3 7h4"/>'),
+  settings: P('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
+  plus: P('<path d="M12 5v14M5 12h14"/>'), up: P('<path d="m18 15-6-6-6 6"/>'), down: P('<path d="m6 9 6 6 6-6"/>'),
+  trash: P('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'), back: P('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
+  send: P('<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>'), eye: P('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  click: P('<path d="m9 9 5 12 1.8-5.2L21 14z"/><path d="M7.2 2.2 8 5.1M5.1 8l-2.9-.8M14 4.1 12 6.2M6.2 12l-2.1 2"/>'),
+  stop: P('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>'), alert: P('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'),
+  heading: P('<path d="M6 4v16M18 4v16M6 12h12"/>'), text: P('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  button: P('<rect x="3" y="8" width="18" height="8" rx="4"/>'), image: P('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>'),
+  video: P('<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3z"/>'), details: P('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+  divider: P('<path d="M3 12h18"/>'), spacer: P('<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>'),
+  check: P('<path d="M20 6 9 17l-5-5"/>'), x: P('<path d="M18 6 6 18M6 6l12 12"/>'), menu: P('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+  out: P('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'), clock: P('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  phone: P('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'), desktop: P('<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+  upload: P('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>'), refresh: P('<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>'),
+  booked: P('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4"/>'),
+  before: P('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/>'),
+  after: P('<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>'),
+  cancelled: P('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M10 14l4 4M14 14l-4 4"/>'),
+  dna: P('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 8-5.7M16 16l5 5M21 16l-5 5"/>'),
+  lapsed: P('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
+};
+const TCOL = { booked: ["#E6F0EA", "#2E6450"], before: ["#E5EEF8", "#2F5E8C"], after: ["#FCF4D7", "#7A5600"], cancelled: ["#FBE6EC", "#B81E4E"], dna: ["#FDECDD", "#A64B08"], lapsed: ["#F1ECF8", "#5B3F86"] };
+const triIcon = (t) => `<span class="ic" style="background:${TCOL[t]?.[0]};color:${TCOL[t]?.[1]}">${I[t] || I.messages}</span>`;
+
+/* ---------- api ---------- */
+async function api(action, { method = "GET", params = {}, body } = {}) {
+  const qs = new URLSearchParams({ ...(action ? { action } : {}), ...params }).toString();
+  const r = await fetch(`/api/clinics${qs ? "?" + qs : ""}`, {
+    method, headers: { Authorization: `Bearer ${S.secret}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch { j = { error: t.slice(0, 200) || `Error ${r.status}` }; }
+  if (r.status === 401) { signOut(j.error || "Please sign in again."); throw new Error("signed out"); }
+  if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+  return j;
+}
+const post = (action, body = {}) => api(action, { method: "POST", body: { id: S.cid, ...body } });
+
+let toastT;
+function toast(msg, bad) {
+  $(".toast")?.remove();
+  const d = document.createElement("div");
+  d.className = "toast" + (bad ? " bad" : ""); d.textContent = msg; document.body.append(d);
+  clearTimeout(toastT); toastT = setTimeout(() => d.remove(), bad ? 6000 : 3500);
+}
+const fail = (e) => { if (e.message !== "signed out") toast(e.message, true); };
+
+/* ---------- time ---------- */
+const dayOf = (d, z = tz()) => new Intl.DateTimeFormat("en-CA", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+const addDays = (day, n) => { const d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+function when(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), z = tz();
+  const today = dayOf(new Date(), z), day = dayOf(d, z);
+  const time = new Intl.DateTimeFormat("en-NZ", { timeZone: z, hour: "numeric", minute: "2-digit", hour12: true }).format(d).replace(/\s/g, "").toLowerCase();
+  if (day === today) return `Today ${time}`;
+  if (day === addDays(today, -1)) return `Yesterday ${time}`;
+  if (day === addDays(today, 1)) return `Tomorrow ${time}`;
+  return new Intl.DateTimeFormat("en-NZ", { timeZone: z, day: "numeric", month: "short", ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}) }).format(d) + ` ${time}`;
+}
+const shortDay = (day) => new Intl.DateTimeFormat("en-NZ", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(day + "T12:00:00Z"));
+const hr = (h) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
+const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "—");
+
+/* ---------- boot / sign in ---------- */
+function gate(msg = "") {
+  $("#root").innerHTML = `<div class="gate"><form class="card stack" data-form="signin">
+    <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b></span></div>
+    <label class="f"><span>Admin password</span><input type="password" name="secret" autocomplete="current-password" autofocus required></label>
+    <button type="submit">Sign in</button><p class="small err">${esc(msg)}</p></form></div>`;
+}
+function signOut(msg) { S.secret = ""; sessionStorage.removeItem("fm_secret"); S.dirty = false; gate(msg); }
+
+async function boot() {
+  const f = $("#uifont"); if (f) f.media = "all";
+  if (!S.secret) return gate();
+  try {
+    const d = await api("");
+    S.meta = d.meta; S.clinics = d.clinics;
+    const saved = localStorage.getItem("fm_clinic");
+    S.cid = (S.clinics.find((c) => String(c.id) === saved) || S.clinics[0])?.id ?? null;
+    shell();
+    route();
+  } catch (e) { if (e.message !== "signed out") gate(e.message); }
+}
+
+/* ---------- shell + router ---------- */
+const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]];
+function shell() {
+  $("#root").innerHTML = `<div class="shell">
+    <button class="burger" data-act="menu" aria-label="Menu">${I.menu}</button>
+    <aside class="side">
+      <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b><small>Patient emails from Cliniko</small></span></div>
+      <label class="clinicpick" ${S.clinics.length ? "" : "hidden"}><span>Clinic</span><select data-act="clinic">${S.clinics.map((c) => `<option value="${c.id}"${String(c.id) === String(S.cid) ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+      <nav class="nav" id="nav">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
+      <div class="grow"></div>
+      <div class="foot nav"><a href="#/add" data-nav="add">${I.plus}Add a clinic</a><a href="#" data-act="signout">${I.out}Sign out</a></div>
+    </aside>
+    <main class="main" id="page"></main></div>`;
+}
+function setNav(k) { $$("#nav a, .foot a[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === k)); document.body.classList.remove("menu-open"); }
+
+function route() {
+  const h = location.hash.replace(/^#\/?/, "") || "overview";
+  if (S.dirty && S.route && h !== S.route && !confirm("You have changes that aren't saved. Leave without saving?")) {
+    history.replaceState(null, "", "#/" + S.route); return;
+  }
+  S.dirty = false; S.route = h;
+  const [page, sub] = h.split("/");
+  if (!clinic() && page !== "add") { location.hash = "#/add"; return; }
+  setNav(page);
+  const run = { overview, messages: sub ? () => editor(sub) : messages, branding, activity, settings, add: addClinic }[page] || overview;
+  window.scrollTo(0, 0);
+  run();
+}
+window.addEventListener("hashchange", route);
+window.addEventListener("beforeunload", (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+const pageHead = (title, sub, acts = "") => `<div class="top"><div><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}</div><div class="acts">${acts}</div></div>`;
+function banners() {
+  const c = clinic(), s = c.settings, out = [];
+  if (S.meta.dryRun) out.push(`<div class="banner info">${I.alert}<div><b>Dry run is on.</b> Nothing is really emailed while <code>MESSENGER_DRY_RUN</code> is 1 — the log shows what would have gone.</div></div>`);
+  if (s.mode !== "live") out.push(`<div class="banner">${I.alert}<div><b>Test mode.</b> Every email goes to ${s.testEmail ? esc(s.testEmail) : "<b>no address yet</b>"}, not to patients. Switch to live in <a href="#/settings">Settings</a> when you're happy.</div></div>`);
+  if (!c.active) out.push(`<div class="banner">${I.stop}<div><b>Sending is paused for this clinic.</b> Turn it back on in <a href="#/settings">Settings</a>.</div></div>`);
+  return out.join("");
+}
+const page = (html) => { $("#page").innerHTML = html; };
+
+/* ---------- loaders ---------- */
+async function loadLists(force) {
+  if (S.lists && !force) return S.lists;
+  try { S.lists = await api("lists", { params: { id: S.cid } }); } catch (e) { S.lists = { types: [], practitioners: [], locations: [], error: e.message }; }
+  return S.lists;
+}
+async function loadAssets(force) {
+  if (S.assets && !force) return S.assets;
+  S.assets = (await api("assets", { params: { id: S.cid } })).assets;
+  return S.assets;
+}
+const names = () => Object.fromEntries((S.lists?.types || []).map((t) => [t.id, t.name]));
+async function refreshClinic(c) {
+  const i = S.clinics.findIndex((x) => String(x.id) === String(c.id));
+  if (i >= 0) S.clinics[i] = c; else S.clinics.push(c);
+}
+
+/* ---------- overview ---------- */
+async function overview() {
+  const c = clinic();
+  page(pageHead("Overview", `What Flow Messenger has sent for ${esc(c.name)}`, seg("days", [[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "Year"]], S.days)) + banners() + `<div id="ov"><div class="card empty">Loading…</div></div>`);
+  try { S.dash = await api("dashboard", { params: { id: S.cid, days: S.days } }); } catch (e) { $("#ov").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
+  const d = S.dash, t = d.totals, s = c.settings;
+  const msgName = (k) => s.messages.find((m) => m.id === k)?.name || (k === "draft" ? "Draft (test)" : k);
+  const kpi = (icon, label, v, sub) => `<div class="kpi"><div class="l"><i>${I[icon]}</i>${label}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const top1 = d.skippedReasons[0];
+  $("#ov").innerHTML = `
+    <div class="kpis">
+      ${kpi("send", "Emails sent", t.sent, t.test_sent ? `${t.test_sent} went to the test address` : `in the last ${S.days === 365 ? "year" : S.days + " days"}`)}
+      ${kpi("eye", "Opened", pct(t.opened, t.sent), `${t.opened} of ${t.sent} opened`)}
+      ${kpi("click", "Clicked", pct(t.clicked, t.sent), `${t.clicked} clicked a link`)}
+      ${kpi("clock", "Coming up", d.pending, "scheduled to send")}
+      ${kpi("stop", "Not sent", t.skipped, top1 ? esc(top1.reason) : "nothing held back")}
+    </div>
+    <div class="cols">
+      <div class="card"><div class="ch"><h2>Emails per ${S.days > 90 ? "week" : "day"}</h2><div class="legend"><span><b style="background:#CFE2D6"></b>Sent</span><span><b style="background:var(--accent)"></b>Opened</span></div></div>${chart(d.daily)}
+        <p class="hint" style="margin-top:12px">Opens are an estimate: some mail apps load pictures by themselves and count as opened, others block them.</p></div>
+      <div class="card"><div class="ch"><h2>Coming up</h2><a class="small" href="#/activity" data-status="scheduled">See all</a></div>
+        ${d.upcoming.length ? `<div class="list">${d.upcoming.map((u) => `<div class="li"><div class="t"><b>${esc([u.first_name, u.last_name].filter(Boolean).join(" ") || "Patient")}</b><div>${esc(msgName(u.kind))}${u.when ? " · visit " + esc(u.when) : ""}</div></div><span class="pill pending">${esc(when(u.send_at))}</span></div>`).join("")}</div>` : `<p class="empty">Nothing scheduled right now.</p>`}
+      </div>
+    </div>
+    <div class="card"><div class="ch"><h2>By message</h2><a class="small" href="#/messages">Edit messages</a></div>
+      ${d.byKind.length ? `<div class="tbl"><table><thead><tr><th>Message</th><th class="num">Sent</th><th>Opened</th><th>Clicked</th><th class="num">Not sent</th><th class="hide-sm">Last sent</th></tr></thead><tbody>
+        ${d.byKind.sort((a, b) => b.sent - a.sent).map((r) => `<tr><td><b>${esc(msgName(r.kind))}</b></td><td class="num">${r.sent}</td>
+          <td>${pct(r.opened, r.sent)}<div class="bar"><i style="width:${r.sent ? (100 * r.opened) / r.sent : 0}%"></i></div></td>
+          <td>${pct(r.clicked, r.sent)}<div class="bar"><i style="width:${r.sent ? (100 * r.clicked) / r.sent : 0}%"></i></div></td>
+          <td class="num">${r.skipped}</td><td class="hide-sm muted">${r.last_sent ? esc(when(r.last_sent)) : "—"}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="empty">No emails yet in this period. Messages send by themselves as patients book — or open a message and send yourself a test.</p>`}
+    </div>
+    ${d.skippedReasons.length ? `<div class="card"><h2>Why some weren't sent</h2><div class="list">${d.skippedReasons.map((r) => `<div class="li"><div class="t">${esc(r.reason || "No reason recorded")}</div><span class="pill skipped">${r.n}</span></div>`).join("")}</div>
+      <p class="hint" style="margin-top:10px">This is Flow Messenger doing its job: a visit that was cancelled or moved, or a patient who has already rebooked, doesn't get the email.</p></div>` : ""}
+    ${t.bounced || t.unsubscribed || t.complained ? `<div class="card"><h2>Addresses that stopped</h2><p class="muted">${plural(t.bounced, "email")} bounced, ${plural(t.unsubscribed, "patient")} unsubscribed${t.complained ? `, ${t.complained} marked as spam` : ""}. They're on the list in <a href="#/settings">Settings</a>.</p></div>` : ""}`;
+}
+function chart(daily) {
+  const map = new Map(daily.map((r) => [r.d, r]));
+  const today = dayOf(new Date());
+  let bars = [];
+  for (let i = S.days - 1; i >= 0; i--) { const d = addDays(today, -i); bars.push({ d, sent: map.get(d)?.sent || 0, opened: map.get(d)?.opened || 0 }); }
+  if (S.days > 90) {
+    const w = [];
+    for (let i = 0; i < bars.length; i += 7) { const g = bars.slice(i, i + 7); w.push({ d: g[0].d, sent: g.reduce((a, b) => a + b.sent, 0), opened: g.reduce((a, b) => a + b.opened, 0) }); }
+    bars = w;
+  }
+  const max = Math.max(1, ...bars.map((b) => b.sent));
+  if (!bars.some((b) => b.sent)) return `<p class="empty">No emails sent in this period yet.</p>`;
+  return `<div class="chart">${bars.map((b) => `<div class="c" title="${esc(shortDay(b.d))}: ${b.sent} sent, ${b.opened} opened"><div class="b" style="height:${(100 * b.sent) / max}%"><div class="o" style="height:${b.sent ? (100 * b.opened) / b.sent : 0}%"></div></div></div>`).join("")}</div>
+    <div class="axis"><span>${esc(shortDay(bars[0].d))}</span><span>${esc(shortDay(bars[Math.floor(bars.length / 2)].d))}</span><span>${S.days > 90 ? "this week" : "today"}</span></div>`;
+}
+
+/* ---------- messages list ---------- */
+const GROUPS = [["Around appointments", ["booked", "before", "after"]], ["When plans change", ["cancelled", "dna"]], ["Bringing patients back", ["lapsed"]]];
+async function messages() {
+  const c = clinic(), list = c.settings.messages;
+  const menu = `<div class="menu"><button data-act="newmenu">${I.plus}New message</button><div class="pop" hidden id="newpop">
+    ${Object.entries(S.meta.triggers).map(([k, v]) => `<button data-act="new" data-trigger="${k}">${triIcon(k).replace('class="ic"', 'class="ic" style="width:30px;height:30px"')}<span>${esc(v.label)}</span></button>`).join("")}</div></div>`;
+  page(pageHead("Messages", "The emails Flow Messenger sends by itself, and when. Switch them on and off, or open one to change who gets it and what it says.", menu) + banners() + `<div id="ml"></div>`);
+  if (!S.dash) api("dashboard", { params: { id: S.cid, days: 30 } }).then((d) => { S.dash = d; drawList(); }).catch(() => {});
+  drawList();
+  function drawList() {
+    const stats = Object.fromEntries((S.dash?.byKind || []).map((r) => [r.kind, r]));
+    $("#ml").innerHTML = GROUPS.map(([g, trig]) => {
+      const rows = list.filter((m) => trig.includes(m.trigger));
+      if (!rows.length) return "";
+      return `<h2 style="margin:22px 0 10px">${g}</h2><div class="msgs">${rows.map((m) => {
+        const st = stats[m.id];
+        return `<div class="mrow${m.on ? "" : " off"}">${triIcon(m.trigger)}
+          <div class="t"><b>${esc(m.name)}</b><div>${esc(m.summary)}</div></div>
+          <div class="st hide-sm">${st && st.sent ? `${st.sent} sent · ${pct(st.opened, st.sent)} opened<div class="faint small">last 30 days</div>` : m.on ? `None sent<div class="faint small">in the last 30 days</div>` : "Off"}</div>
+          <label class="sw" title="${m.on ? "On — click to switch off" : "Off — click to switch on"}"><input type="checkbox" data-act="toggle" data-mid="${esc(m.id)}"${m.on ? " checked" : ""} aria-label="Send ${esc(m.name)}"><i></i></label>
+          <a class="btn ghost" href="#/messages/${encodeURIComponent(m.id)}">Edit</a></div>`;
+      }).join("")}</div>`;
+    }).join("");
+  }
+}
+
+/* ---------- message editor ---------- */
+const DEF_TIMING = { booked: { delayMins: 0 }, before: { mode: "day", days: 1, hour: 10 }, after: { mode: "hours", hours: 3 }, cancelled: { delayMins: 60 }, dna: { delayMins: 120 }, lapsed: { weeks: 8, hour: 10 } };
+async function editor(id) {
+  id = decodeURIComponent(id);
+  const c = clinic();
+  let rule;
+  if (id === "new") {
+    const trig = S.ui.newTrigger || "booked";
+    rule = (await api("starter", { params: { id: S.cid, trigger: trig } }).catch(fail))?.rule;
+    if (!rule) return;
+    rule.isNew = true; // only asks "leave without saving?" once something has been changed
+  } else rule = clone(c.settings.messages.find((m) => m.id === id) || {});
+  if (!rule.id) { page(pageHead("Message not found") + `<a href="#/messages">Back to messages</a>`); return; }
+  S.edit = rule;
+  S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, view: S.ui.view || "desktop" };
+  drawEditor();
+  loadLists().then(() => { if (S.edit === rule) { drawEditor(); } });
+  loadAssets().catch(() => {});
+}
+function drawEditor() {
+  const r = S.edit, builtin = S.meta.builtins.some((b) => b.id === r.id);
+  const focusId = document.activeElement?.id;
+  page(`<div class="top"><div><a href="#/messages" class="small">${I.back.replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} Messages</a><h1 style="margin-top:6px">${esc(r.name || "Message")}</h1><p class="sub">${esc(S.meta.triggers[r.trigger].label)}${builtin ? " · built-in message" : ""}</p></div>
+    <div class="acts"><label class="check" style="align-items:center"><span class="sw"><input type="checkbox" data-o="edit" data-k="on"${r.on ? " checked" : ""}><i></i></span>${r.on ? "On" : "Off"}</label></div></div>
+    ${banners()}
+    <div class="editor"><div>
+      <div class="card">
+        <div class="sec"><label class="f"><span>Name <em>only you see this</em></span><input id="e-name" data-o="edit" data-k="name" value="${esc(r.name)}" maxlength="80"></label></div>
+        <div class="sec"><h3><span class="n">1</span>When it sends</h3>${whenFields(r)}</div>
+        <div class="sec"><h3><span class="n">2</span>Who gets it</h3>${whoFields(r)}</div>
+        ${optionFields(r)}
+      </div>
+      <div class="card">
+        <div class="sec"><h3><span class="n">3</span>Subject line</h3>
+          <div class="stack"><label class="f"><span>Subject</span><input id="e-subject" data-o="edit" data-k="content.subject" value="${esc(r.content.subject)}" maxlength="200"></label>
+          <label class="f"><span>Preview text <em>shows after the subject in most inboxes</em></span><input id="e-pre" data-o="edit" data-k="content.preheader" value="${esc(r.content.preheader)}" maxlength="200"></label>
+          ${tagRow()}</div></div>
+        <div class="sec"><h3><span class="n">4</span>What it says</h3><div class="blocks">${r.content.blocks.map(blockCard).join("") || `<p class="muted">No content yet — add a heading and some text below.</p>`}</div>
+          <div class="addblk">${[["heading", "Heading"], ["text", "Text"], ["button", "Button"], ["image", "Picture"], ["video", "Video"], ["details", "Appointment details"], ["divider", "Line"], ["spacer", "Space"]].map(([t, l]) => `<button data-act="addblock" data-type="${t}">${I[t]}${l}</button>`).join("")}</div></div>
+      </div>
+      <div class="savebar"><button data-act="save">${I.check}Save</button><button class="ghost" data-act="testsend">${I.send}Send me a test</button>
+        ${builtin ? `<button class="quiet" data-act="restore">Restore the original wording</button>` : r.isNew ? "" : `<button class="danger" data-act="delete">${I.trash}Delete</button>`}
+        <span class="msg" id="savemsg">${S.dirty ? "Changes not saved yet" : r.isNew ? "New message, not saved yet" : ""}</span></div>
+    </div>
+    ${previewPane()}</div>`);
+  if (focusId && document.getElementById(focusId)) document.getElementById(focusId).focus();
+  schedulePreview(0);
+}
+const opt = (v, l, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(l)}</option>`;
+const hourSel = (k, cur) => `<select data-o="edit" data-k="${k}" data-t="int">${Array.from({ length: 16 }, (_, i) => i + 6).map((h) => opt(h, hr(h), cur)).join("")}</select>`;
+function delaySel(cur, zeroLabel = "Straight away") {
+  const L = [[0, zeroLabel], [15, "15 minutes later"], [30, "30 minutes later"], [60, "1 hour later"], [120, "2 hours later"], [180, "3 hours later"], [360, "6 hours later"], [720, "12 hours later"], [1440, "1 day later"], [2880, "2 days later"], [4320, "3 days later"], [10080, "1 week later"]];
+  if (!L.some(([v]) => v === cur)) L.push([cur, `${cur} minutes later`]);
+  return `<select data-o="edit" data-k="timing.delayMins" data-t="int">${L.map(([v, l]) => opt(v, l, cur)).join("")}</select>`;
+}
+function whenFields(r) {
+  const t = r.timing;
+  const trig = `<label class="f"><span>Trigger</span><select data-o="edit" data-k="trigger" data-rr="1">${Object.entries(S.meta.triggers).map(([k, v]) => opt(k, v.label, r.trigger)).join("")}</select></label>`;
+  let rest = "";
+  if (r.trigger === "booked") rest = `<div class="inline">Send it ${delaySel(t.delayMins)} <span class="muted">after the booking is made</span></div>
+    ${r.who.patients === "new" ? `<p class="hint">Goes once per new patient's first booking. If that visit is moved, it isn't sent again.</p>` : `<p class="hint">Also goes again if the appointment is moved to a new time.</p>`}`;
+  if (r.trigger === "cancelled") rest = `<div class="inline">Send it ${delaySel(t.delayMins)} <span class="muted">after the cancellation</span></div><p class="hint">Only for a visit cancelled before it happened, and only if it was cancelled in the last day.</p>`;
+  if (r.trigger === "dna") rest = `<div class="inline">Send it ${delaySel(t.delayMins, "Straight away")} <span class="muted">after the visit is marked "did not arrive" in Cliniko</span></div>`;
+  if (r.trigger === "before") rest = `${seg("timing.mode", [["day", "On a day before"], ["hours", "A number of hours before"]], t.mode, "edit", true)}
+    ${t.mode === "hours" ? `<div class="inline">Send it <select data-o="edit" data-k="timing.hours" data-t="int">${[1, 2, 3, 4, 6, 8, 12, 24, 48, 72].map((h) => opt(h, plural(h, "hour"), t.hours)).join("")}</select> before the appointment</div>`
+      : `<div class="inline">Send it <select data-o="edit" data-k="timing.days" data-t="int">${Array.from({ length: 14 }, (_, i) => i + 1).map((d) => opt(d, d === 1 ? "the day before" : `${d} days before`, t.days)).join("")}</select> at ${hourSel("timing.hour", t.hour)}</div>`}`;
+  if (r.trigger === "after") rest = `${seg("timing.mode", [["hours", "Hours after"], ["day", "On a later day"]], t.mode, "edit", true)}
+    ${t.mode === "day" ? `<div class="inline">Send it <select data-o="edit" data-k="timing.days" data-t="int">${[1, 2, 3, 5, 7, 10, 14, 21, 28, 42, 60].map((d) => opt(d, d === 1 ? "the day after" : `${d} days after`, t.days)).join("")}</select> at ${hourSel("timing.hour", t.hour)}</div>`
+      : `<div class="inline">Send it <select data-o="edit" data-k="timing.hours" data-t="int">${[1, 2, 3, 4, 6, 12, 24, 48, 72].map((h) => opt(h, plural(h, "hour"), t.hours)).join("")}</select> after the appointment ends</div>`}`;
+  if (r.trigger === "lapsed") rest = `<div class="inline">Send it <select data-o="edit" data-k="timing.weeks" data-t="int">${[2, 3, 4, 6, 8, 10, 12, 16, 20, 26, 39, 52].map((w) => opt(w, plural(w, "week"), t.weeks)).join("")}</select> after their last visit, at ${hourSel("timing.hour", t.hour)}</div>
+    <p class="hint">Only if they haven't been back or booked again since. Patients who unsubscribe from marketing won't get it.</p>`;
+  const q = clinic().settings.quiet;
+  return `<div class="stack">${trig}${rest}<p class="hint">Nothing sends between ${hr(q.from)} and ${hr(q.to)} — it waits for the morning (change this in Settings). A reminder that would otherwise miss the visit goes straight away.</p></div>`;
+}
+function checklist(items, key, sel) {
+  if (!items.length) return `<p class="hint">${S.lists?.error ? esc(S.lists.error) : S.lists ? "Nothing in Cliniko to pick from." : "Loading from Cliniko…"}</p>`;
+  return `<div class="picks">${items.map((x) => `<label class="check"><input type="checkbox" data-list="${key}" value="${esc(x.id)}"${sel.includes(String(x.id)) ? " checked" : ""}>${esc(x.name)}</label>`).join("")}</div>`;
+}
+function whoFields(r) {
+  const L = S.lists || {}, w = r.who;
+  const multiLoc = (L.locations || []).length > 1 || w.locations.length;
+  return `<div class="stack">
+    <div class="f"><span>Patients</span>${seg("who.patients", [["all", "Everyone"], ["new", "New patients"], ["returning", "Returning patients"]], w.patients, "edit", true)}
+      <span class="hint">${w.patients === "new" ? "Only a patient's first visit to the clinic." : w.patients === "returning" ? "Only patients who have been before." : "Every patient with an email address in Cliniko."}</span></div>
+    <div class="f"><span>Appointment types</span>${seg("ui.typesPick", [["all", "All types"], ["only", "Only these"], ["except", "All except these"]], S.ui.typesPick, "ui", true)}
+      ${S.ui.typesPick !== "all" ? checklist(L.types || [], "who.types", w.types) : ""}</div>
+    <div class="f"><span>Practitioners</span>${seg("ui.pracPick", [["all", "Any practitioner"], ["only", "Only these"]], S.ui.pracPick, "ui", true)}
+      ${S.ui.pracPick !== "all" ? checklist(L.practitioners || [], "who.practitioners", w.practitioners) : ""}</div>
+    ${multiLoc ? `<div class="f"><span>Locations</span>${seg("ui.locPick", [["all", "Every location"], ["only", "Only these"]], S.ui.locPick, "ui", true)}
+      ${S.ui.locPick !== "all" ? checklist(L.locations || [], "who.locations", w.locations) : ""}</div>` : ""}
+    <div class="sumline" id="e-sum">${esc(r.summary || "")}</div></div>`;
+}
+function optionFields(r) {
+  const o = r.options, rows = [];
+  if (r.trigger === "booked" && r.who.patients !== "new") rows.push(["skipIfWelcomed", "Skip it when the patient gets a welcome email", "So a new patient isn't sent a welcome and a confirmation for the same booking."]);
+  if (["cancelled", "dna", "lapsed"].includes(r.trigger)) rows.push(["skipIfRebooked", "Don't send if they've already booked again", "Checked with Cliniko just before it goes."]);
+  rows.push(["marketing", "This is a marketing email", "Patients can stop marketing emails without stopping their appointment emails. Use it for news, offers and come-back emails."]);
+  return `<div class="sec"><h3>Options</h3><div class="stack">${rows.map(([k, l, h]) => `<label class="check"><input type="checkbox" data-o="edit" data-k="options.${k}"${o[k] ? " checked" : ""}><span>${l}<small>${h}</small></span></label>`).join("")}</div></div>`;
+}
+function tagRow(target) {
+  return `<div><span class="hint">Insert a detail — click one to add it where your cursor is:</span><div class="tagrow" style="margin-top:6px">${Object.entries(S.meta.tags).map(([k, v]) => `<button data-act="tag" data-tag="${k}" title="${esc(v)}">{${k}}</button>`).join("")}</div></div>`;
+}
+const LABEL = { heading: "Heading", text: "Text", button: "Button", image: "Picture", video: "Video", details: "Appointment details", divider: "Line", spacer: "Space" };
+function alignSeg(i, cur, opts = [["left", "Left"], ["center", "Centre"]]) { return seg(`content.blocks.${i}.align`, opts, cur, "edit", true); }
+function blockCard(b, i, all) {
+  const k = (f) => `content.blocks.${i}.${f}`;
+  let body = "";
+  if (b.t === "heading") body = `<input id="b${i}-text" data-o="edit" data-k="${k("text")}" value="${esc(b.text)}" placeholder="Heading" maxlength="200">${alignSeg(i, b.align)}`;
+  if (b.t === "text") body = `<textarea id="b${i}-text" data-o="edit" data-k="${k("text")}" rows="4" placeholder="Write here…">${esc(b.text)}</textarea>
+    <span class="hint">**bold**, *italic*, [link words](https://…) and a blank line for a new paragraph.</span>${alignSeg(i, b.align)}`;
+  if (b.t === "button") body = `<div class="grid2"><label class="f"><span>Button words</span><input id="b${i}-text" data-o="edit" data-k="${k("text")}" value="${esc(b.text)}" maxlength="60"></label>
+    <label class="f"><span>Goes to</span><input id="b${i}-url" data-o="edit" data-k="${k("url")}" value="${esc(b.url)}" placeholder="https://…"></label></div>
+    <div class="tagrow">${[["{booking_url}", "Your booking link"], ["{review_url}", "Your review link"], ["{website}", "Your website"]].map(([v, l]) => `<button data-act="seturl" data-i="${i}" data-v="${v}">${l}</button>`).join("")}</div>${alignSeg(i, b.align)}`;
+  if (b.t === "image") body = `<div class="imgpick"><div class="shot">${b.src ? `<img src="${esc(imgUrl(b.src))}" alt="">` : "No picture"}</div>
+      <div class="inline"><button class="ghost" data-act="pickimg" data-i="${i}">${I.image}Choose…</button><label class="btn ghost">${I.upload}Upload<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="block:${i}" hidden></label>${b.src ? `<button class="quiet" data-act="clearimg" data-i="${i}">Remove</button>` : ""}</div></div>
+    ${S.ui.pick === i ? assetPicker(i, b.src) : ""}
+    <div class="grid2"><label class="f"><span>Description <em>for screen readers</em></span><input id="b${i}-alt" data-o="edit" data-k="${k("alt")}" value="${esc(b.alt)}" maxlength="200"></label>
+    <label class="f"><span>Link <em>optional</em></span><input id="b${i}-url" data-o="edit" data-k="${k("url")}" value="${esc(b.url)}" placeholder="https://…"></label></div>
+    <label class="f"><span>Width <em>${b.width}%</em></span><input type="range" min="20" max="100" step="5" data-o="edit" data-k="${k("width")}" data-t="int" value="${b.width}"></label>${alignSeg(i, b.align, [["left", "Left"], ["center", "Centre"]])}`;
+  if (b.t === "video") body = `<label class="f"><span>Video link <em>YouTube, Vimeo or any web address</em></span><input id="b${i}-url" data-o="edit" data-k="${k("url")}" value="${esc(b.url)}" placeholder="https://www.youtube.com/watch?v=…"></label>
+    <label class="f"><span>Button words</span><input id="b${i}-text" data-o="edit" data-k="${k("text")}" value="${esc(b.text)}" maxlength="60"></label>
+    <span class="hint">Email can't play video, so patients see the video's picture and a button that opens it. YouTube links show their picture automatically.</span>`;
+  if (b.t === "details") body = `<p class="muted small">Shows the day and time, who they're seeing, the address and parking — filled in from Cliniko for each patient.</p>`;
+  if (b.t === "divider") body = `<p class="muted small">A thin line across the email.</p>`;
+  if (b.t === "spacer") body = `<label class="f"><span>Height <em>${b.size}px</em></span><input type="range" min="8" max="64" step="4" data-o="edit" data-k="${k("size")}" data-t="int" value="${b.size}"></label>`;
+  return `<div class="blk"><div class="bh"><b>${I[b.t]}${LABEL[b.t]}</b>
+    <button class="icon" data-act="mv" data-i="${i}" data-d="-1" title="Move up"${i === 0 ? " disabled" : ""}>${I.up}</button>
+    <button class="icon" data-act="mv" data-i="${i}" data-d="1" title="Move down"${i === all.length - 1 ? " disabled" : ""}>${I.down}</button>
+    <button class="icon" data-act="rmblock" data-i="${i}" title="Remove">${I.trash}</button></div><div class="bb">${body}</div></div>`;
+}
+const imgUrl = (ref) => (/^\d+\.[0-9a-f]{16}$/.test(ref) ? `/api/img?i=${ref}` : ref);
+function assetPicker(i, cur) {
+  if (!S.assets) return `<p class="hint">Loading your pictures…</p>`;
+  if (!S.assets.length) return `<p class="hint">No pictures uploaded yet — use Upload.</p>`;
+  return `<div class="thumbs">${S.assets.map((a) => `<button data-act="useasset" data-i="${i}" data-ref="${esc(a.ref)}" class="${a.ref === cur ? "on" : ""}" title="${esc(a.name || "")}"><img src="/api/img?i=${esc(a.ref)}" alt="${esc(a.name || "")}" loading="lazy"></button>`).join("")}</div>`;
+}
+function previewPane(selectFor) {
+  return `<aside class="preview ${S.ui.view === "phone" ? "phone" : ""}" id="pv">
+    <div class="ch"><h2>Preview</h2>${selectFor || ""}${seg("ui.view", [["desktop", "Computer"], ["phone", "Phone"]], S.ui.view || "desktop", "ui", true)}</div>
+    <div class="pv"><div class="meta"><b id="pv-subject">…</b><span id="pv-pre"></span></div><div class="frame"><iframe id="pv-frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" title="Email preview"></iframe></div></div>
+    <p class="hint">Shown with a made-up patient (Sam Taylor) so you can see the details filled in.</p></aside>`;
+}
+
+let pvT, pvSeq = 0;
+function schedulePreview(ms = 450) {
+  clearTimeout(pvT);
+  pvT = setTimeout(async () => {
+    const seq = ++pvSeq;
+    const rule = S.route.startsWith("branding") ? clinic().settings.messages.find((m) => m.id === S.ui.pvMsg) || clinic().settings.messages[0] : S.edit;
+    const brand = S.route.startsWith("branding") ? S.brand : clinic().settings.brand;
+    if (!rule || !$("#pv-frame")) return;
+    try {
+      const p = await post("preview", { rule, settings: { brand }, names: names() });
+      if (seq !== pvSeq || !$("#pv-frame")) return;
+      $("#pv-subject").textContent = p.subject;
+      $("#pv-pre").textContent = p.preheader;
+      $("#pv-frame").srcdoc = p.html.replace("<head>", '<head><base target="_blank">');
+      if ($("#e-sum")) $("#e-sum").textContent = p.summary;
+    } catch (e) { fail(e); }
+  }, ms);
+}
+
+/* ---------- branding ---------- */
+const PRESETS = [["Sage", "#3a6e5b", "#f3f6f2"], ["Ocean", "#1d6fe6", "#eef3fb"], ["Teal", "#0f8a96", "#eef7f8"], ["Navy", "#1f3157", "#f1f3f7"], ["Plum", "#6b3f7a", "#f6f1f7"], ["Coral", "#c2543a", "#fbf2ef"], ["Forest", "#245c3c", "#eff4f0"], ["Charcoal", "#2f3a40", "#f2f3f4"], ["Gold", "#8a6a12", "#f8f4e8"], ["Berry", "#a3214f", "#faf0f3"]];
+function branding() {
+  const c = clinic();
+  S.brand = clone(c.settings.brand);
+  S.ui = { ...S.ui, view: S.ui.view || "desktop", pvMsg: c.settings.messages.find((m) => m.on)?.id || c.settings.messages[0]?.id };
+  drawBranding();
+}
+function drawBranding() {
+  const b = S.brand, c = clinic(), F = S.meta.fonts;
+  const col = (k, label, hint = "") => `<label class="f"><span>${label}${hint ? ` <em>${hint}</em>` : ""}</span><div class="colour"><input type="color" data-o="brand" data-k="${k}" value="${esc(b[k] || b.colour)}"><input type="text" data-o="brand" data-k="${k}" value="${esc(b[k])}" maxlength="7" placeholder="${k === "buttonColour" ? "same as main" : ""}"></div></label>`;
+  const fontSel = (k) => `<select data-o="brand" data-k="${k}" data-rr="1">${Object.entries(F).map(([v, f]) => opt(v, f.label, b[k])).join("")}</select>`;
+  const mini = { solid: `<i style="top:0;left:0;right:0;height:16px;border-radius:0;background:${b.colour}"></i><i style="top:22px;height:30px"></i>`, light: `<i style="top:0;left:0;right:0;height:16px;border-radius:0;border-bottom:3px solid ${b.colour}"></i><i style="top:22px;height:30px"></i>`, banner: `<i style="top:0;left:0;right:0;height:30px;border-radius:0;background:${b.colour}"></i><i style="top:16px;height:36px;box-shadow:0 1px 3px rgba(0,0,0,.1)"></i>`, plain: `<i style="top:8px;height:44px"></i>` };
+  const pvSel = `<select data-o="ui" data-k="ui.pvMsg" data-rr="1" style="width:auto;max-width:200px">${c.settings.messages.map((m) => opt(m.id, m.name, S.ui.pvMsg)).join("")}</select>`;
+  useFonts([b.headingFont, b.bodyFont]);
+  page(pageHead("Branding", "How every email from this clinic looks. Changes show on the right straight away.") + banners() + `<div class="editor"><div>
+    <div class="card"><div class="sec"><h3>Logo</h3>
+      <div class="logoarea"><div class="lg">${b.logo ? `<img src="${esc(imgUrl(b.logo))}" alt="Logo">` : "No logo yet"}</div>
+        <div class="stack" style="gap:8px"><div class="inline"><label class="btn">${I.upload}${b.logo ? "Change logo" : "Upload logo"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="logo" hidden></label>${b.logo ? `<button class="quiet" data-act="nologo">Remove</button>` : ""}</div>
+        <span class="hint">PNG with a see-through background looks best. It's resized for you.</span></div></div>
+      <div class="grid3" style="margin-top:14px"><div class="f"><span>Size</span>${seg("logoSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]], b.logoSize, "brand", true)}</div>
+        <div class="f"><span>Position</span>${seg("logoAlign", [["left", "Left"], ["center", "Centre"]], b.logoAlign, "brand", true)}</div>
+        <label class="check" style="align-self:end"><input type="checkbox" data-o="brand" data-k="showName"${b.showName ? " checked" : ""}>Show the clinic name beside it</label></div>
+      <label class="f" style="margin-top:14px"><span>Clinic name in emails <em>blank = ${esc(c.name)}</em></span><input data-o="brand" data-k="displayName" value="${esc(b.displayName)}" maxlength="120"></label></div>
+
+    <div class="sec"><h3>Colours</h3>
+      <div class="f"><span>Quick start</span><div class="swatches">${PRESETS.map(([n, m, bg]) => `<button data-act="preset" data-c="${m}" data-bg="${bg}" title="${n}"><span style="background:${m}"></span><span style="background:${bg}"></span></button>`).join("")}</div></div>
+      <div class="grid2" style="margin-top:14px">${col("colour", "Main colour", "header and links")}${col("buttonColour", "Buttons", "blank = main colour")}${col("background", "Around the email")}${col("card", "Email background")}${col("heading", "Headings")}${col("text", "Text")}</div></div>
+
+    <div class="sec"><h3>Header style</h3><div class="tiles">${[["solid", "Solid"], ["light", "Light"], ["banner", "Banner"], ["plain", "Plain"]].map(([v, l]) => `<button data-act="set" data-o="brand" data-k="header" data-v="${v}" class="${b.header === v ? "on" : ""}"><span class="mini">${mini[v]}</span>${l}</button>`).join("")}</div></div>
+
+    <div class="sec"><h3>Fonts</h3><div class="grid2">
+      <label class="f"><span>Headings</span>${fontSel("headingFont")}<span class="fontsample" style="font-family:${esc(F[b.headingFont]?.stack)};font-weight:700">See you tomorrow, Sam</span></label>
+      <label class="f"><span>Text</span>${fontSel("bodyFont")}<span class="fontsample" style="font-family:${esc(F[b.bodyFont]?.stack)};font-size:15px">Just a reminder about your appointment on Tuesday.</span></label></div>
+      <p class="hint" style="margin-top:8px">Web fonts show in Apple Mail and most phones; Gmail and Outlook use a close standard font instead.</p></div>
+
+    <div class="sec"><h3>Shape</h3><div class="grid2"><div class="f"><span>Buttons</span>${seg("buttonShape", [["rounded", "Rounded"], ["pill", "Pill"], ["square", "Square"]], b.buttonShape, "brand", true)}</div>
+      <div class="f"><span>Corners</span>${seg("corners", [["rounded", "Rounded"], ["square", "Square"]], b.corners, "brand", true)}</div></div></div></div>
+
+    <div class="card"><h2>Contact details and links</h2><div class="grid2">
+      <label class="f"><span>Address</span><input data-o="brand" data-k="address" value="${esc(b.address)}"></label>
+      <label class="f"><span>Phone</span><input data-o="brand" data-k="phone" value="${esc(b.phone)}"></label>
+      <label class="f"><span>Email <em>replies go here</em></span><input type="email" data-o="brand" data-k="email" value="${esc(b.email)}"></label>
+      <label class="f"><span>Website</span><input data-o="brand" data-k="website" value="${esc(b.website)}" placeholder="https://"></label>
+      <label class="f"><span>Online booking link <em>{booking_url}</em></span><input data-o="brand" data-k="bookingUrl" value="${esc(b.bookingUrl)}" placeholder="https://"></label>
+      <label class="f"><span>Review link <em>{review_url}</em></span><input data-o="brand" data-k="reviewUrl" value="${esc(b.reviewUrl)}" placeholder="https://"></label></div>
+      <label class="f" style="margin-top:14px"><span>Footer note <em>optional, at the bottom of every email</em></span><textarea data-o="brand" data-k="footerNote" rows="2">${esc(b.footerNote)}</textarea></label></div>
+    <div class="savebar"><button data-act="savebrand">${I.check}Save branding</button><span class="msg" id="savemsg">${S.dirty ? "Changes not saved yet" : ""}</span></div>
+    </div>${previewPane(pvSel)}</div>`);
+  schedulePreview(0);
+}
+const loadedFonts = new Set();
+function useFonts(keys) {
+  const fams = keys.map((k) => S.meta.fonts[k]).filter((f) => f?.google).map((f) => f.label.replace(/\s*\(.*\)$/, "")).filter((f) => !loadedFonts.has(f));
+  if (!fams.length) return;
+  fams.forEach((f) => loadedFonts.add(f));
+  const l = document.createElement("link"); l.rel = "stylesheet";
+  l.href = `https://fonts.googleapis.com/css2?${fams.map((f) => "family=" + encodeURIComponent(f).replace(/%20/g, "+") + ":wght@400;700").join("&")}&display=swap`;
+  document.head.append(l);
+}
+
+/* ---------- activity ---------- */
+const STATUS = [["", "All"], ["scheduled", "Scheduled"], ["sent", "Sent"], ["opened", "Opened"], ["clicked", "Clicked"], ["notsent", "Not sent"], ["failed", "Failed"], ["bounced", "Bounced"], ["unsubscribed", "Unsubscribed"], ["tests", "Tests"]];
+async function activity() {
+  const c = clinic();
+  const want = sessionStorage.getItem("fm_status"); if (want != null) { S.act.status = want; sessionStorage.removeItem("fm_status"); }
+  page(pageHead("Activity", "Every email: sent, scheduled, opened, clicked — and why any weren't sent.") + `<div class="card">
+    <div class="filters"><div class="chips">${STATUS.map(([v, l]) => `<button data-act="status" data-v="${v}" class="${S.act.status === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    <div class="filters"><input type="search" id="actq" placeholder="Search a patient, email or subject" value="${esc(S.act.q)}">
+      <select id="actkind"><option value="">Every message</option>${c.settings.messages.map((m) => opt(m.id, m.name, S.act.kind)).join("")}</select>
+      <button class="ghost" data-act="actrefresh">${I.refresh}Refresh</button></div>
+    <div id="actbody"><p class="empty">Loading…</p></div></div>`);
+  loadActivity(false);
+}
+async function loadActivity(more) {
+  try {
+    const d = await api("activity", { params: { id: S.cid, status: S.act.status, kind: S.act.kind, q: S.act.q, offset: more ? S.act.rows.length : 0 } });
+    S.act.rows = more ? [...S.act.rows, ...d.rows] : d.rows; S.act.more = d.more;
+  } catch (e) { $("#actbody").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const ms = Object.fromEntries(clinic().settings.messages.map((m) => [m.id, m.name]));
+  const st = (r) => {
+    if (r.status === "pending") return `<span class="pill pending">Scheduled</span>`;
+    if (r.status === "skipped") return `<span class="pill skipped">Not sent</span>`;
+    if (r.status === "failed") return `<span class="pill failed">Failed</span>`;
+    if (r.bounced_at) return `<span class="pill bad">Bounced</span>`;
+    return `<span class="pill ${r.test || r.test_send ? "test" : "sent"}">${r.test_send ? "Test" : r.test ? "Sent to test" : "Sent"}</span>`;
+  };
+  const eng = (r) => [r.opened_at ? `<span title="Opened ${esc(when(r.opened_at))}">${I.eye.replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-3px;color:var(--accent)"')} ${r.opens > 1 ? r.opens : ""}</span>` : "",
+    r.clicked_at ? `<span title="Clicked ${esc(when(r.clicked_at))}">${I.click.replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-3px;color:var(--accent)"')} ${r.clicks > 1 ? r.clicks : ""}</span>` : "",
+    r.unsubscribed_at ? `<span class="pill skipped">Unsubscribed</span>` : "", r.complained_at ? `<span class="pill bad">Spam</span>` : ""].filter(Boolean).join(" ");
+  $("#actbody").innerHTML = S.act.rows.length ? `<div class="tbl"><table><thead><tr><th>When</th><th>Patient</th><th>Message</th><th>Status</th><th>Opened / clicked</th><th class="hide-sm">Note</th></tr></thead><tbody>
+    ${S.act.rows.map((r) => `<tr><td style="white-space:nowrap">${esc(when(r.sent_at || r.send_at))}</td>
+      <td><b>${esc([r.first_name, r.last_name].filter(Boolean).join(" ") || (r.test_send ? "Sample patient" : "—"))}</b><div class="small muted">${esc(r.to_email || "")}</div></td>
+      <td>${esc(ms[r.kind] || (r.kind === "draft" ? "Draft" : r.kind))}${r.subject ? `<div class="small muted">${esc(r.subject)}</div>` : ""}</td>
+      <td>${st(r)}</td><td>${eng(r) || `<span class="faint">—</span>`}</td><td class="hide-sm small muted">${esc(r.reason || (r.when ? "Visit " + r.when : ""))}</td></tr>`).join("")}</tbody></table></div>
+    ${S.act.more ? `<div style="text-align:center;margin-top:14px"><button class="ghost" data-act="actmore">Show more</button></div>` : ""}` : `<p class="empty">Nothing here yet.</p>`;
+}
+
+/* ---------- settings ---------- */
+async function settings() {
+  const c = clinic();
+  S.set = { mode: c.settings.mode, testEmail: c.settings.testEmail, sender: clone(c.settings.sender), quiet: clone(c.settings.quiet), locations: clone(c.settings.locations || {}), name: c.name, active: c.active };
+  drawSettings();
+  loadLists().then(() => { if (S.route === "settings") drawSettings(); });
+  api("suppression", { params: { id: S.cid } }).then((d) => { S.sup = d.rows; if (S.route === "settings") drawSup(); }).catch(() => {});
+}
+function drawSettings() {
+  const s = S.set, m = S.meta, L = S.lists;
+  const check = (ok, title, detail) => `<div>${ok ? I.check.replace("<svg", '<svg style="color:var(--accent)"') : I.alert.replace("<svg", '<svg style="color:var(--warn)"')}<span><b>${title}</b><br><span class="muted small">${detail}</span></span></div>`;
+  page(pageHead("Settings", `Sending and set-up for ${esc(clinic().name)}`) + `<div class="cols"><div>
+    <div class="card"><h2>Sending</h2><div class="stack">
+      <div class="f"><span>Who emails go to</span>${seg("mode", [["test", "Test mode — only to me"], ["live", "Live — to patients"]], s.mode, "set", true)}
+        <span class="hint">${s.mode === "live" ? "Emails go to patients' own addresses from Cliniko." : "Every email goes to the test address below, marked [Test], so you can see exactly what patients would get."}</span></div>
+      <label class="f"><span>Test address</span><input type="email" data-o="set" data-k="testEmail" value="${esc(s.testEmail)}" placeholder="you@yourclinic.co.nz"></label>
+      <div class="grid2"><label class="f"><span>From name <em>blank = clinic name</em></span><input data-o="set" data-k="sender.fromName" value="${esc(s.sender.fromName)}" maxlength="80"></label>
+      <label class="f"><span>Replies go to</span><input type="email" data-o="set" data-k="sender.replyTo" value="${esc(s.sender.replyTo)}" placeholder="reception@yourclinic.co.nz"></label></div>
+      <p class="hint">Emails come from <b>${esc(m.fromEmail || "the sending address")}</b> with your clinic's name, so patients see who they're from and replies come to you.</p></div></div>
+    <div class="card"><h2>Quiet hours</h2><div class="inline">Don't send between <select data-o="set" data-k="quiet.from" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.from)).join("")}</select> and <select data-o="set" data-k="quiet.to" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.to)).join("")}</select></div>
+      <p class="hint" style="margin-top:8px">Clinic time (${esc(tz())}). Anything due overnight waits for the morning.</p></div>
+    <div class="card"><h2>Locations</h2>${L?.locations?.length ? `<div class="stack">${L.locations.map((l) => `<label class="f"><span>${esc(l.name)} <em>${esc(l.address)}</em></span><input data-loc="${esc(l.id)}" value="${esc(s.locations[l.id]?.parking || "")}" placeholder="Parking — e.g. Free parking at the back" maxlength="200"></label>`).join("")}</div><p class="hint" style="margin-top:8px">Parking shows in the appointment details block.</p>` : `<p class="muted">${L?.error ? esc(L.error) : L ? "No locations in Cliniko." : "Loading from Cliniko…"}</p>`}</div>
+    <div class="card"><h2>Clinic</h2><div class="stack"><label class="f"><span>Name</span><input data-o="set" data-k="name" value="${esc(s.name)}" maxlength="120"></label>
+      <label class="check"><input type="checkbox" data-o="set" data-k="active"${s.active ? " checked" : ""}><span>Sending is on<small>Untick to pause every email for this clinic.</small></span></label></div></div>
+    <div class="savebar"><button data-act="saveset">${I.check}Save settings</button><span class="msg" id="savemsg">${S.dirty ? "Changes not saved yet" : ""}</span></div>
+  </div><div>
+    <div class="card"><h2>Set-up checks</h2><div class="ok-list">
+      ${check(!L?.error, "Cliniko", L?.error ? esc(L.error) : "Connected — reading appointments.")}
+      ${check(!!m.fromEmail, "Sending address", m.fromEmail ? esc(m.fromEmail) : "FROM_EMAIL isn't set.")}
+      ${check(!!m.appUrl, "Opens and clicks", m.appUrl ? `Tracked through ${esc(m.appUrl)}` : "No address to track through.")}
+      ${check(m.webhook, "Bounces and spam reports", m.webhook ? "Resend tells us about bounces." : `Optional: add a webhook in Resend to <b>${esc(m.appUrl)}/api/resend</b> and put its signing secret in RESEND_WEBHOOK_SECRET.`)}
+      ${check(!m.dryRun, "Really sending", m.dryRun ? "Dry run is on (MESSENGER_DRY_RUN=1) — nothing is emailed." : "Emails are really sent.")}
+    </div><div class="inline" style="margin-top:14px"><button class="ghost" data-act="run">${I.refresh}Check Cliniko now</button><span class="small muted" id="runmsg">${clinic().checkedAt ? "Last checked " + esc(when(clinic().checkedAt)) : "Not checked yet"}</span></div></div>
+    <div class="card"><h2>Stopped addresses</h2><div id="sup"><p class="muted">Loading…</p></div></div>
+  </div></div>`);
+  drawSup();
+}
+function drawSup() {
+  const el = $("#sup"); if (!el) return;
+  if (!S.sup) return;
+  const why = { bounced: "Bounced", complained: "Marked as spam", unsubscribed: "Unsubscribed" };
+  el.innerHTML = S.sup.length ? `<div class="list">${S.sup.map((r) => `<div class="li"><div class="t"><b>${esc(r.email)}</b><div>${why[r.reason] || "Unsubscribed"}${r.scope === "marketing" ? " from marketing only" : ""} · ${esc(when(r.created_at))}</div></div><button class="quiet" data-act="unsup" data-email="${esc(r.email)}">Allow again</button></div>`).join("")}</div>`
+    : `<p class="muted">Nobody has unsubscribed or bounced. Every email carries an unsubscribe link; patients who use it are listed here and not emailed again.</p>`;
+}
+
+/* ---------- add a clinic ---------- */
+function addClinic() {
+  const zones = ["Pacific/Auckland", "Pacific/Chatham", "Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Australia/Adelaide", "Australia/Perth", "Australia/Hobart", "Australia/Darwin", "Europe/London", "America/Toronto", "America/Vancouver"];
+  page(pageHead("Add a clinic", "Connect a Cliniko account. Nothing is sent to patients until you switch it to live.") + `<form class="card stack" data-form="add" style="max-width:640px">
+    <label class="f"><span>Cliniko API key <em>Cliniko → My info → Manage API keys</em></span><input name="key" type="password" autocomplete="off" required></label>
+    <div class="grid2"><label class="f"><span>Clinic name <em>optional — read from Cliniko</em></span><input name="name" maxlength="120"></label>
+    <label class="f"><span>Time zone</span><select name="timezone">${zones.map((z) => opt(z, z.replace(/_/g, " "), "Pacific/Auckland")).join("")}</select></label></div>
+    <label class="f"><span>Send test emails to</span><input name="testEmail" type="email" placeholder="you@yourclinic.co.nz"></label>
+    <div class="inline"><button type="submit">Add clinic</button><span class="small err" id="adderr"></span></div></form>`);
+}
+
+/* ---------- shared controls ---------- */
+function seg(key, opts, cur, o = "days", rr = false) {
+  return `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-act="set" data-o="${o}" data-k="${key}" data-v="${esc(v)}"${rr ? ' data-rr="1"' : ""} class="${String(v) === String(cur) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+}
+function target(o) { return o === "brand" ? S.brand : o === "set" ? S.set : o === "ui" ? S : S.edit; }
+function setPath(obj, path, val) {
+  const ks = path.split("."); let x = obj;
+  for (const k of ks.slice(0, -1)) { if (x[k] == null) x[k] = {}; x = x[k]; }
+  x[ks[ks.length - 1]] = val;
+}
+function dirty() { S.dirty = true; const m = $("#savemsg"); if (m) m.textContent = "Changes not saved yet"; }
+function afterChange(o, k, rr) {
+  if (o === "days") return;
+  if (o === "ui" && k === "ui.view") { $("#pv")?.classList.toggle("phone", S.ui.view === "phone"); $$("#pv .seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === S.ui.view)); return; }
+  if (o === "ui" && k === "ui.pvMsg") { schedulePreview(0); return; }
+  if (o === "ui") { // the who-picker modes
+    const w = S.edit.who;
+    if (S.ui.typesPick === "all") w.types = []; else w.typesMode = S.ui.typesPick;
+    if (S.ui.pracPick === "all") w.practitioners = [];
+    if (S.ui.locPick === "all") w.locations = [];
+    dirty(); drawEditor(); return;
+  }
+  if (o !== "days") dirty();
+  if (o === "edit") {
+    if (k === "trigger") { S.edit.timing = clone(DEF_TIMING[S.edit.trigger]); }
+    if (k === "timing.mode") { const d = DEF_TIMING[S.edit.trigger]; S.edit.timing = S.edit.trigger === "before" ? (S.edit.timing.mode === "hours" ? { mode: "hours", hours: 2 } : d) : (S.edit.timing.mode === "day" ? { mode: "day", days: 1, hour: 10 } : d); }
+    if (rr || k === "on") return drawEditor();
+    if (k === "name") { const h = $(".top h1"); if (h) h.textContent = S.edit.name || "Message"; }
+    if (/\.(width|size)$/.test(k)) { const lab = document.activeElement?.closest(".f")?.querySelector("em"); if (lab) lab.textContent = getPath(S.edit, k) + (k.endsWith("width") ? "%" : "px"); }
+    schedulePreview();
+  }
+  if (o === "brand") { if (rr || k === "header" || /Size|Align|Shape|corners/.test(k)) return drawBranding(); schedulePreview(); }
+  if (o === "set" && rr) drawSettings();
+}
+const getPath = (obj, path) => path.split(".").reduce((x, k) => (x == null ? x : x[k]), obj);
+
+/* ---------- events ---------- */
+let lastField = null;
+document.addEventListener("focusin", (e) => { if (e.target.matches("input[data-k]:not([type=range]):not([type=color]):not([type=checkbox]), textarea[data-k]")) lastField = e.target; });
+
+function bind(el) {
+  const o = el.dataset.o || "edit", k = el.dataset.k;
+  let v = el.type === "checkbox" ? el.checked : el.value;
+  if (el.dataset.t === "int") v = Number(v);
+  if (o === "brand" && el.type === "text" && /colour|background|card|heading|text$/i.test(k) && k !== "text") {
+    if (v === "" && k === "buttonColour") { /* blank = main colour */ } else if (!/^#[0-9a-f]{6}$/i.test(v)) return;
+  }
+  setPath(target(o), o === "ui" ? k : k, v);
+  $$(`[data-o="${o}"][data-k="${k}"]`).forEach((x) => { if (x !== el && x.type !== "checkbox" && x.tagName !== "BUTTON") x.value = v; });
+  afterChange(o, k, el.dataset.rr);
+}
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.matches("[data-k]") && el.tagName !== "SELECT" && el.type !== "checkbox") bind(el);
+  if (el.id === "actq") { clearTimeout(S.qT); S.qT = setTimeout(() => { S.act.q = el.value; loadActivity(false); }, 350); }
+  if (el.dataset.loc) { const loc = S.set.locations[el.dataset.loc] ||= {}; loc.parking = el.value; dirty(); }
+});
+document.addEventListener("change", async (e) => {
+  const el = e.target;
+  if (el.matches("[data-k]") && (el.tagName === "SELECT" || el.type === "checkbox")) return bind(el);
+  if (el.dataset.list) {
+    const arr = getPath(S.edit, el.dataset.list);
+    const i = arr.indexOf(el.value);
+    if (el.checked && i < 0) arr.push(el.value); else if (!el.checked && i >= 0) arr.splice(i, 1);
+    dirty(); schedulePreview(); return;
+  }
+  if (el.dataset.act === "clinic") {
+    if (S.dirty && !confirm("You have changes that aren't saved. Switch clinic anyway?")) { el.value = S.cid; return; }
+    S.cid = el.value; localStorage.setItem("fm_clinic", S.cid); S.lists = S.assets = S.dash = S.sup = null; S.dirty = false; S.act.rows = []; S.act.kind = "";
+    location.hash = "#/" + (S.route.split("/")[0] || "overview"); route(); return;
+  }
+  if (el.dataset.act === "toggle") {
+    const list = clone(clinic().settings.messages), m = list.find((x) => x.id === el.dataset.mid);
+    m.on = el.checked;
+    try { const d = await post("settings", { settings: { messages: list } }); refreshClinic(d.clinic); toast(`${m.name} is ${m.on ? "on" : "off"}`); messages(); } catch (er) { el.checked = !el.checked; fail(er); }
+    return;
+  }
+  if (el.id === "actkind") { S.act.kind = el.value; loadActivity(false); return; }
+  if (el.dataset.up) {
+    const file = el.files?.[0]; if (!file) return;
+    const [kind, idx] = el.dataset.up.split(":");
+    try {
+      toast("Uploading…");
+      const dataUrl = await prepImage(file, kind === "logo" ? 720 : 1200, kind === "logo" ? 300 : 1600);
+      const up = await post("upload", { dataUrl, name: file.name });
+      S.assets = null; loadAssets().catch(() => {});
+      if (kind === "logo") { S.brand.logo = up.ref; dirty(); drawBranding(); }
+      else { S.edit.content.blocks[Number(idx)].src = up.ref; S.ui.pick = null; dirty(); drawEditor(); }
+      toast("Picture added");
+    } catch (er) { fail(er); }
+  }
+});
+
+document.addEventListener("submit", async (e) => {
+  const f = e.target.closest("form[data-form]"); if (!f) return;
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(f));
+  if (f.dataset.form === "signin") { S.secret = fd.secret; sessionStorage.setItem("fm_secret", S.secret); boot(); return; }
+  if (f.dataset.form === "add") {
+    const btn = f.querySelector("button[type=submit]"); btn.disabled = true; $("#adderr").textContent = "";
+    try {
+      const d = await api("create", { method: "POST", body: fd });
+      S.clinics.push(d.clinic); S.cid = d.clinic.id; localStorage.setItem("fm_clinic", S.cid); S.lists = S.assets = S.dash = null;
+      shell(); location.hash = "#/messages"; toast(`${d.clinic.name} added — in test mode`);
+    } catch (er) { $("#adderr").textContent = er.message; btn.disabled = false; }
+  }
+});
+
+const ACT = {
+  menu() { document.body.classList.toggle("menu-open"); },
+  signout(el, e) { e.preventDefault(); signOut(""); },
+  set(el) {
+    const o = el.dataset.o, k = el.dataset.k, raw = el.dataset.v;
+    if (o === "days") { S.days = Number(raw); localStorage.setItem("fm_days", S.days); overview(); return; }
+    if (o === "set" && k === "mode" && raw === "live" && S.set.mode !== "live" && !confirm("Live mode emails real patients from now on. Have you sent yourself a test of each message that's switched on?")) return;
+    setPath(target(o), k, /^\d+$/.test(raw) && k.endsWith("hours") ? Number(raw) : raw);
+    el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el));
+    afterChange(o, k, el.dataset.rr);
+  },
+  newmenu() { const p = $("#newpop"); p.hidden = !p.hidden; },
+  new(el) { S.ui.newTrigger = el.dataset.trigger; location.hash = "#/messages/new"; },
+  addblock(el) {
+    const t = el.dataset.type, b = { heading: { t, text: "A heading", align: "left" }, text: { t, text: "", align: "left" }, button: { t, text: "Book online", url: "{booking_url}", align: "left" }, image: { t, src: "", alt: "", url: "", width: 100, align: "center" }, video: { t, url: "", text: "Watch the video" }, details: { t }, divider: { t }, spacer: { t, size: 20 } }[t];
+    S.edit.content.blocks.push(b); dirty(); drawEditor();
+    const cards = $$(".blk"); cards[cards.length - 1]?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (t === "image") { S.ui.pick = S.edit.content.blocks.length - 1; drawEditor(); }
+  },
+  mv(el) { const i = Number(el.dataset.i), j = i + Number(el.dataset.d), bl = S.edit.content.blocks; [bl[i], bl[j]] = [bl[j], bl[i]]; dirty(); drawEditor(); },
+  rmblock(el) { S.edit.content.blocks.splice(Number(el.dataset.i), 1); S.ui.pick = null; dirty(); drawEditor(); },
+  seturl(el) { S.edit.content.blocks[Number(el.dataset.i)].url = el.dataset.v; dirty(); drawEditor(); },
+  pickimg(el) { const i = Number(el.dataset.i); S.ui.pick = S.ui.pick === i ? null : i; if (!S.assets) loadAssets().then(drawEditor).catch(fail); drawEditor(); },
+  useasset(el) { S.edit.content.blocks[Number(el.dataset.i)].src = el.dataset.ref; S.ui.pick = null; dirty(); drawEditor(); },
+  clearimg(el) { S.edit.content.blocks[Number(el.dataset.i)].src = ""; dirty(); drawEditor(); },
+  tag(el) {
+    const f = lastField && document.body.contains(lastField) ? lastField : $("#e-subject");
+    if (!f) return;
+    const t = `{${el.dataset.tag}}`, s = f.selectionStart ?? f.value.length, e2 = f.selectionEnd ?? s;
+    f.value = f.value.slice(0, s) + t + f.value.slice(e2); f.focus(); f.setSelectionRange(s + t.length, s + t.length);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
+  },
+  restore() {
+    const b = S.meta.builtins.find((x) => x.id === S.edit.id);
+    if (!b || !confirm("Put back the original subject and words for this message? Your timing and who-gets-it settings stay.")) return;
+    S.edit.content = clone(b.content); dirty(); drawEditor();
+  },
+  async save(el) {
+    el.disabled = true;
+    const list = clone(clinic().settings.messages), r = clone(S.edit); delete r.isNew;
+    const i = list.findIndex((m) => m.id === r.id); if (i >= 0) list[i] = r; else list.push(r);
+    try {
+      const d = await post("settings", { settings: { messages: list } }); refreshClinic(d.clinic);
+      const wasNew = S.edit.isNew;
+      S.edit = clone(clinic().settings.messages.find((m) => m.id === r.id)); S.dirty = false;
+      toast("Saved");
+      if (wasNew) { S.route = "messages/" + r.id; history.replaceState(null, "", "#/messages/" + encodeURIComponent(r.id)); }
+      drawEditor();
+    } catch (er) { fail(er); el.disabled = false; }
+  },
+  async testsend(el) {
+    el.disabled = true;
+    try { const d = await post("test-send", { rule: S.edit, settings: { brand: clinic().settings.brand } }); toast(d.dryRun ? `Dry run: a test to ${d.to} was logged, not emailed` : `Test sent to ${d.to}`); }
+    catch (er) { fail(er); }
+    el.disabled = false;
+  },
+  async delete() {
+    if (!confirm(`Delete "${S.edit.name}"? Anything it has scheduled won't be sent.`)) return;
+    const list = clinic().settings.messages.filter((m) => m.id !== S.edit.id);
+    try { const d = await post("settings", { settings: { messages: list } }); refreshClinic(d.clinic); S.dirty = false; toast("Deleted"); location.hash = "#/messages"; } catch (er) { fail(er); }
+  },
+  preset(el) { S.brand.colour = el.dataset.c; S.brand.background = el.dataset.bg; S.brand.buttonColour = ""; dirty(); drawBranding(); },
+  nologo() { S.brand.logo = ""; dirty(); drawBranding(); },
+  async savebrand(el) {
+    el.disabled = true;
+    try { const d = await post("settings", { settings: { brand: S.brand } }); refreshClinic(d.clinic); S.brand = clone(clinic().settings.brand); S.dirty = false; toast("Branding saved"); drawBranding(); }
+    catch (er) { fail(er); el.disabled = false; }
+  },
+  async saveset(el) {
+    el.disabled = true;
+    const s = S.set;
+    try {
+      const d = await post("settings", { name: s.name, active: !!s.active, settings: { mode: s.mode, testEmail: s.testEmail, sender: s.sender, quiet: s.quiet, locations: s.locations } });
+      refreshClinic(d.clinic); S.dirty = false; toast("Settings saved");
+      const sel = $(".clinicpick select option[value='" + S.cid + "']"); if (sel) sel.textContent = d.clinic.name;
+      settings();
+    } catch (er) { fail(er); el.disabled = false; }
+  },
+  async run(el) {
+    el.disabled = true; $("#runmsg").textContent = "Checking…";
+    try {
+      const d = await post("run");
+      const ch = d.check || {};
+      $("#runmsg").textContent = `Checked: ${plural(ch.queued || 0, "email")} scheduled, ${plural(d.sent?.sent || 0, "email")} sent.`;
+      const all = await api(""); S.clinics = all.clinics;
+    } catch (er) { $("#runmsg").textContent = ""; fail(er); }
+    el.disabled = false;
+  },
+  async unsup(el) {
+    if (!confirm(`Email ${el.dataset.email} again? Only do this if they've asked to hear from you.`)) return;
+    try { await post("unsuppress", { email: el.dataset.email }); S.sup = S.sup.filter((r) => r.email !== el.dataset.email); drawSup(); toast("They'll get emails again"); } catch (er) { fail(er); }
+  },
+  status(el) { S.act.status = el.dataset.v; $$(".chips button").forEach((b) => b.classList.toggle("on", b === el)); loadActivity(false); },
+  actmore() { loadActivity(true); },
+  actrefresh() { loadActivity(false); },
+};
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-status]"); if (a) sessionStorage.setItem("fm_status", a.dataset.status);
+  if (!e.target.closest(".menu")) { const p = $("#newpop"); if (p) p.hidden = true; }
+  const el = e.target.closest("[data-act]");
+  if (!el || el.tagName === "SELECT" || (el.tagName === "INPUT" && el.type !== "button")) return;
+  const fn = ACT[el.dataset.act]; if (!fn) return;
+  if (el.tagName === "BUTTON" || el.tagName === "A") e.preventDefault();
+  fn(el, e);
+});
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+
+/* ---------- pictures ---------- */
+function readDataUrl(file) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); }); }
+async function prepImage(file, maxW, maxH) {
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error("Please choose a PNG, JPEG, GIF or WebP picture.");
+  if (file.type === "image/gif" && file.size <= 1.4e6) return readDataUrl(file); // keep any animation
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("That picture couldn't be read.")); i.src = url; });
+    const k = Math.min(1, maxW / img.naturalWidth, maxH / img.naturalHeight);
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    let d = file.type === "image/jpeg" ? c.toDataURL("image/jpeg", 0.86) : c.toDataURL("image/png");
+    if (d.length > 1.9e6) d = c.toDataURL("image/jpeg", 0.82);
+    if (d.length > 1.95e6) throw new Error("That picture is too big even after shrinking it.");
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
