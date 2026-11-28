@@ -363,7 +363,8 @@ function blockCard(b, i, all) {
     <span class="hint">**bold**, *italic*, [link words](https://…) and a blank line for a new paragraph.</span>${alignSeg(i, b.align)}`;
   if (b.t === "button") body = `<div class="grid2"><label class="f"><span>Button words</span><input id="b${i}-text" data-o="edit" data-k="${k("text")}" value="${esc(b.text)}" maxlength="60"></label>
     <label class="f"><span>Goes to</span><input id="b${i}-url" data-o="edit" data-k="${k("url")}" value="${esc(b.url)}" placeholder="https://…"></label></div>
-    <div class="tagrow">${[["{booking_url}", "Your booking link"], ["{review_url}", "Your review link"], ["{website}", "Your website"]].map(([v, l]) => `<button data-act="seturl" data-i="${i}" data-v="${v}">${l}</button>`).join("")}</div>${alignSeg(i, b.align)}`;
+    <div class="tagrow">${[["{booking_url}", "Booking link"], ["{clinic_booking_url}", "Clinic booking link"], ["{review_url}", "Review link"], ["{website}", "Website"]].map(([v, l]) => `<button data-act="seturl" data-i="${i}" data-v="${v}">${l}</button>`).join("")}</div>
+    ${/\{booking_url\}/.test(b.url) ? `<span class="hint">Goes to the booking link of the practitioner they saw, if they have one, else the location's, else the clinic's. Choose <b>Clinic booking link</b> to always use the clinic's.</span>` : ""}${alignSeg(i, b.align)}`;
   if (b.t === "image") body = `<div class="imgpick"><div class="shot">${b.src ? `<img src="${esc(imgUrl(b.src))}" alt="">` : "No picture"}</div>
       <div class="inline"><button class="ghost" data-act="pickimg" data-i="${i}">${I.image}Choose…</button><label class="btn ghost">${I.upload}Upload<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="block:${i}" hidden></label>${b.src ? `<button class="quiet" data-act="clearimg" data-i="${i}">Remove</button>` : ""}</div></div>
     ${S.ui.pick === i ? assetPicker(i, b.src) : ""}
@@ -457,7 +458,7 @@ function drawBranding() {
       <label class="f"><span>Phone</span><input data-o="brand" data-k="phone" value="${esc(b.phone)}"></label>
       <label class="f"><span>Email <em>replies go here</em></span><input type="email" data-o="brand" data-k="email" value="${esc(b.email)}"></label>
       <label class="f"><span>Website</span><input data-o="brand" data-k="website" value="${esc(b.website)}" placeholder="https://"></label>
-      <label class="f"><span>Online booking link <em>{booking_url}</em></span><input data-o="brand" data-k="bookingUrl" value="${esc(b.bookingUrl)}" placeholder="https://"></label>
+      <label class="f"><span>Online booking link <em>{booking_url}</em></span><input data-o="brand" data-k="bookingUrl" value="${esc(b.bookingUrl)}" placeholder="https://"><span class="hint">Practitioners and locations can have their own: <a href="#settings">Settings → Booking links</a>.</span></label>
       <label class="f"><span>Review link <em>{review_url}</em></span><input data-o="brand" data-k="reviewUrl" value="${esc(b.reviewUrl)}" placeholder="https://"></label></div>
       <label class="f" style="margin-top:14px"><span>Footer note <em>optional, at the bottom of every email</em></span><textarea data-o="brand" data-k="footerNote" rows="2">${esc(b.footerNote)}</textarea></label></div>
     <div class="savebar"><button data-act="savebrand">${I.check}Save branding</button><span class="msg" id="savemsg">${S.dirty ? "Changes not saved yet" : ""}</span></div>
@@ -514,7 +515,7 @@ async function loadActivity(more) {
 /* ---------- settings ---------- */
 async function settings() {
   const c = clinic();
-  S.set = { mode: c.settings.mode, testEmail: c.settings.testEmail, sender: clone(c.settings.sender), quiet: clone(c.settings.quiet), locations: clone(c.settings.locations || {}), name: c.name, active: c.active };
+  S.set = { mode: c.settings.mode, testEmail: c.settings.testEmail, sender: clone(c.settings.sender), quiet: clone(c.settings.quiet), locations: clone(c.settings.locations || {}), practitioners: clone(c.settings.practitioners || {}), name: c.name, active: c.active };
   drawSettings();
   loadLists().then(() => { if (S.route === "settings") drawSettings(); });
   api("suppression", { params: { id: S.cid } }).then((d) => { S.sup = d.rows; if (S.route === "settings") drawSup(); }).catch(() => {});
@@ -532,7 +533,10 @@ function drawSettings() {
       <p class="hint">Emails come from <b>${esc(m.fromEmail || "the sending address")}</b> with your clinic's name, so patients see who they're from and replies come to you.</p></div></div>
     <div class="card"><h2>Quiet hours</h2><div class="inline">Don't send between <select data-o="set" data-k="quiet.from" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.from)).join("")}</select> and <select data-o="set" data-k="quiet.to" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.to)).join("")}</select></div>
       <p class="hint" style="margin-top:8px">Clinic time (${esc(tz())}). Anything due overnight waits for the morning.</p></div>
-    <div class="card"><h2>Locations</h2>${L?.locations?.length ? `<div class="stack">${L.locations.map((l) => `<label class="f"><span>${esc(l.name)} <em>${esc(l.address)}</em></span><input data-loc="${esc(l.id)}" value="${esc(s.locations[l.id]?.parking || "")}" placeholder="Parking — e.g. Free parking at the back" maxlength="200"></label>`).join("")}</div><p class="hint" style="margin-top:8px">Parking shows in the appointment details block.</p>` : `<p class="muted">${L?.error ? esc(L.error) : L ? "No locations in Cliniko." : "Loading from Cliniko…"}</p>`}</div>
+    <div class="card"><h2>Locations</h2>${L?.locations?.length ? `<div class="stack">${L.locations.map((l) => `<div class="locrow"><div class="lochead"><b>${esc(l.name)}</b> <span class="muted small">${esc(l.address)}</span></div><div class="grid2">
+        <label class="f"><span>Parking</span><input data-loc="${esc(l.id)}" data-lk="parking" value="${esc(s.locations[l.id]?.parking || "")}" placeholder="e.g. Free parking at the back" maxlength="200"></label>
+        <label class="f"><span>Booking link <em>optional</em></span><input data-loc="${esc(l.id)}" data-lk="bookingUrl" value="${esc(s.locations[l.id]?.bookingUrl || "")}" placeholder="${clinicLinkHint()}"></label></div></div>`).join("")}</div><p class="hint" style="margin-top:8px">Parking shows in the appointment details block. A location's booking link is used when the practitioner has none of their own.</p>` : `<p class="muted">${L?.error ? esc(L.error) : L ? "No locations in Cliniko." : "Loading from Cliniko…"}</p>`}</div>
+    <div class="card"><h2>Booking links</h2>${L?.practitioners?.length ? `<p class="hint" style="margin:-4px 0 12px">The <b>Book again</b> button in a cancellation, missed-visit or "it's been a while" email goes to the booking page of the practitioner they saw. Leave a practitioner blank to use the location's link, then the clinic's (Branding).</p><div class="stack">${L.practitioners.map((p) => `<label class="f"><span>${esc(p.name)}</span><input data-prac="${esc(p.id)}" value="${esc(s.practitioners[p.id]?.bookingUrl || "")}" placeholder="${clinicLinkHint()}"></label>`).join("")}</div>` : `<p class="muted">${L?.error ? esc(L.error) : L ? "No practitioners in Cliniko." : "Loading from Cliniko…"}</p>`}</div>
     <div class="card"><h2>Clinic</h2><div class="stack"><label class="f"><span>Name</span><input data-o="set" data-k="name" value="${esc(s.name)}" maxlength="120"></label>
       <label class="check"><input type="checkbox" data-o="set" data-k="active"${s.active ? " checked" : ""}><span>Sending is on<small>Untick to pause every email for this clinic.</small></span></label></div></div>
     <div class="savebar"><button data-act="saveset">${I.check}Save settings</button><span class="msg" id="savemsg">${S.dirty ? "Changes not saved yet" : ""}</span></div>
@@ -547,6 +551,10 @@ function drawSettings() {
     <div class="card"><h2>Stopped addresses</h2><div id="sup"><p class="muted">Loading…</p></div></div>
   </div></div>`);
   drawSup();
+}
+function clinicLinkHint() {
+  const b = clinic().settings.brand;
+  return b.bookingUrl || b.website ? "Blank = the clinic's link" : "https://";
 }
 function drawSup() {
   const el = $("#sup"); if (!el) return;
@@ -622,7 +630,8 @@ document.addEventListener("input", (e) => {
   const el = e.target;
   if (el.matches("[data-k]") && el.tagName !== "SELECT" && el.type !== "checkbox") bind(el);
   if (el.id === "actq") { clearTimeout(S.qT); S.qT = setTimeout(() => { S.act.q = el.value; loadActivity(false); }, 350); }
-  if (el.dataset.loc) { const loc = S.set.locations[el.dataset.loc] ||= {}; loc.parking = el.value; dirty(); }
+  if (el.dataset.loc) { const loc = S.set.locations[el.dataset.loc] ||= {}; loc[el.dataset.lk || "parking"] = el.value; dirty(); }
+  if (el.dataset.prac) { S.set.practitioners[el.dataset.prac] = { bookingUrl: el.value }; dirty(); }
 });
 document.addEventListener("change", async (e) => {
   const el = e.target;
@@ -744,10 +753,15 @@ const ACT = {
     catch (er) { fail(er); el.disabled = false; }
   },
   async saveset(el) {
-    el.disabled = true;
     const s = S.set;
+    const badLink = (u) => u && !/^(https?:\/\/|www\.)\S+$/i.test(String(u).trim());
+    const L = S.lists || {}, nm = (list, id) => (list || []).find((x) => x.id === id)?.name || "A";
+    const bad = [...Object.entries(s.practitioners || {}).filter(([, v]) => badLink(v.bookingUrl)).map(([id]) => nm(L.practitioners, id)),
+      ...Object.entries(s.locations || {}).filter(([, v]) => badLink(v.bookingUrl)).map(([id]) => nm(L.locations, id))];
+    if (bad.length) return fail(new Error(`${bad[0]}'s booking link should start with https://`));
+    el.disabled = true;
     try {
-      const d = await post("settings", { name: s.name, active: !!s.active, settings: { mode: s.mode, testEmail: s.testEmail, sender: s.sender, quiet: s.quiet, locations: s.locations } });
+      const d = await post("settings", { name: s.name, active: !!s.active, settings: { mode: s.mode, testEmail: s.testEmail, sender: s.sender, quiet: s.quiet, locations: s.locations, practitioners: s.practitioners } });
       refreshClinic(d.clinic); S.dirty = false; toast("Settings saved");
       const sel = $(".clinicpick select option[value='" + S.cid + "']"); if (sel) sel.textContent = d.clinic.name;
       settings();

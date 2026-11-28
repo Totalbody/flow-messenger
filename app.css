@@ -255,3 +255,5 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   .mrow .st{text-align:left;width:100%;padding-left:56px}
   .hide-sm{display:none}
 }
+.locrow + .locrow{border-top:1px solid var(--border);padding-top:14px}
+.lochead{margin-bottom:8px}

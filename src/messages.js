@@ -27,7 +27,8 @@ export const TAGS = {
   practitioner: "Practitioner",
   appointment_type: "Appointment type",
   location: "Clinic address",
-  booking_url: "Your online booking link",
+  booking_url: "Booking link — their practitioner's own if they have one, else the clinic's",
+  clinic_booking_url: "The clinic's booking link, whoever they saw",
   review_url: "Your review link",
   website: "Your website",
   phone: "Clinic phone",
@@ -114,7 +115,7 @@ const ids = (a) => (Array.isArray(a) ? a : []).map(String).filter((x) => /^\d{1,
 export function cleanUrl(u) {
   const s = String(u ?? "").trim().slice(0, 1000);
   if (!s) return "";
-  if (/^\{(booking_url|review_url|website)\}$/.test(s)) return s;
+  if (/^\{(booking_url|clinic_booking_url|review_url|website)\}$/.test(s)) return s;
   if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
   if (/^mailto:[^\s"'<>]+$/i.test(s) || /^tel:[+\d\s()-]+$/i.test(s)) return s;
   if (/^www\.[^\s"'<>]+$/i.test(s)) return "https://" + s;

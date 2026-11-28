@@ -23,6 +23,12 @@
   only), header style, heading/text fonts from `src/fonts.js` (web fonts with safe fallbacks),
   button/corner shape, contact details and booking/review links. Pictures are uploads too; a video
   block is a picture + button (email can't play video), YouTube links show their own thumbnail.
+- Booking links (owner, 28 Nov: "a booking link for therapist x rather than the clinic's"): {booking_url}
+  is resolved at SEND time by `bookingUrlFor` (src/settings.js): `settings.practitioners[id].bookingUrl`,
+  else `settings.locations[id].bookingUrl`, else `brand.bookingUrl`, else the website. The queue row
+  keeps `practitionerId`/`businessId` of the visit (for lapsed, the last visit), not the link, so a
+  link changed in Settings reaches emails already waiting. `{clinic_booking_url}` is always the clinic's.
+  Set on Settings → Locations and Booking links (http(s) only; anything else is dropped).
 - Tracking (`src/track.js`): HMAC tokens from MESSENGER_SEAL_KEY name one queue row; open pixel and
   signed click redirect in `api/t.js` (a tampered target is refused, never an open redirect);
   one-click List-Unsubscribe in `api/unsubscribe.js`; Resend webhook (`api/resend.js`, Svix signature,
