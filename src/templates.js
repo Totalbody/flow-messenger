@@ -46,7 +46,8 @@ export function tagValues(data, brand, now = new Date()) {
     clinic: brand.displayName || data.clinic || "",
     when: data.when || (day ? `${day} at ${time}` : ""), date: day, time, day: rel,
     practitioner: data.practitioner || "", appointment_type: data.appointmentType || "",
-    location: data.location || "", booking_url: brand.bookingUrl || brand.website || "",
+    location: data.location || "", booking_url: data.bookingUrl || brand.bookingUrl || brand.website || "",
+    clinic_booking_url: brand.bookingUrl || brand.website || "",
     review_url: brand.reviewUrl || "", website: brand.website || "", phone: brand.phone || "",
   };
 }

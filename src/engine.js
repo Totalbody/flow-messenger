@@ -6,7 +6,7 @@ import { db, ensureSchema } from "./db.js";
 import { open } from "./seal.js";
 import { client, linkId } from "./cliniko.js";
 import { decideAppointment, decideCancelled, decideDna, decideLapsed } from "./triggers.js";
-import { settingsOf, normaliseSettings } from "./settings.js";
+import { settingsOf, normaliseSettings, bookingUrlFor } from "./settings.js";
 import { localDay, addDays, atLocal, friendly } from "./time.js";
 import { renderEmail } from "./templates.js";
 import { sendEmail } from "./send.js";
@@ -164,6 +164,8 @@ export async function checkClinic(clinic, now = new Date()) {
       appointmentType: type?.name || null,
       location: biz ? [biz.address_1, biz.address_2, biz.city].filter(Boolean).join(", ") : null,
       parking: (s.locations?.[a.businessId] || {}).parking || null,
+      practitionerId: a.practitionerId ? String(a.practitionerId) : null,
+      businessId: a.businessId ? String(a.businessId) : null,
     };
     for (const p of picks) {
       const r = await db().query(
@@ -225,7 +227,7 @@ async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app }
   const token = app ? tokenFor(rowId) : null;
   const unsub = app ? unsubscribeUrl(app, token) : null;
   const reason = test ? `This is a test from Flow Messenger${toPatient ? `. In live mode it would go to ${toPatient}` : ""}.` : undefined;
-  const mail = renderEmail(rule, { ...data, clinic: data.clinic || clinicName }, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
+  const mail = renderEmail(rule, { ...data, clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data) }, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
   const subject = test ? `[Test] ${mail.subject}` : mail.subject;
   const headers = unsub ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined;
   const res = await sendEmail({ to, subject, html: mail.html, text: mail.text, headers,

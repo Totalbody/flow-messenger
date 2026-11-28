@@ -18,6 +18,9 @@ sent, opened and clicked.
   the same email twice. Each row is checked against Cliniko again just before it sends, so a
   cancelled, moved or rebooked visit doesn't get a stale email.
 - `src/templates.js` renders the blocks in the clinic's branding; Resend sends them.
+- Booking links: a "Book again" button (`{booking_url}`) goes to the booking page of the
+  practitioner the patient saw, else their location's, else the clinic's — set in Settings and
+  looked up when the email sends. `{clinic_booking_url}` is always the clinic's.
 - Tracking: a small picture counts opens (an estimate — mail apps differ), links go through a
   signed redirect (`api/t.js`) that counts clicks and can't be used as an open redirect, and every
   email carries a one-click unsubscribe (`api/unsubscribe.js`). Bounces and complaints come from

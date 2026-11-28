@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderEmail, youtubeId, tagValues } from "../src/templates.js";
 import { BUILTINS, normaliseRule } from "../src/messages.js";
-import { settingsOf, normaliseBrand } from "../src/settings.js";
+import { settingsOf, normaliseBrand, normaliseSettings, bookingUrlFor } from "../src/settings.js";
 import { atLocal } from "../src/time.js";
 
 process.env.MESSENGER_SEAL_KEY ||= "test-key-0123456789-0123456789-0123456789";
@@ -44,6 +44,26 @@ test("buttons follow {booking_url}; a button with no link is left out", () => {
   const m = renderEmail(rule([{ t: "button", text: "Book", url: "{booking_url}" }, { t: "button", text: "Review", url: "{review_url}" }]), d, brand, { now });
   assert.ok(m.html.includes("https://book.example.nz"));
   assert.ok(!m.html.includes(">Review<"));
+});
+
+test("booking links: the practitioner's own, else the location's, else the clinic's", () => {
+  const s = normaliseSettings({
+    brand: { bookingUrl: "https://book.example.nz", website: "https://example.nz" },
+    practitioners: { "1001": { bookingUrl: "https://book.example.nz/riley" }, "1002": { bookingUrl: "javascript:alert(1)" }, bad: { bookingUrl: "https://x.nz" } },
+    locations: { "2001": { parking: "Out the back", bookingUrl: "www.book.example.nz/south" }, "2002": { parking: "Street" } },
+  });
+  assert.deepEqual(Object.keys(s.practitioners), ["1001"], "junk links and ids are dropped");
+  assert.equal(s.locations["2001"].bookingUrl, "https://www.book.example.nz/south");
+  assert.equal(s.locations["2002"].bookingUrl, "");
+  assert.equal(bookingUrlFor(s, { practitionerId: "1001", businessId: "2001" }), "https://book.example.nz/riley");
+  assert.equal(bookingUrlFor(s, { practitionerId: "1003", businessId: "2001" }), "https://www.book.example.nz/south");
+  assert.equal(bookingUrlFor(s, { practitionerId: "1003", businessId: "2002" }), "https://book.example.nz");
+  assert.equal(bookingUrlFor(s, {}), "https://book.example.nz");
+  assert.equal(bookingUrlFor(normaliseSettings({ brand: { website: "https://example.nz" } }), { practitionerId: "1001" }), "https://example.nz");
+  const m = renderEmail(rule([{ t: "button", text: "Book again", url: "{booking_url}" }, { t: "button", text: "Clinic", url: "{clinic_booking_url}" }]),
+    { ...d, bookingUrl: bookingUrlFor(s, { practitionerId: "1001" }) }, s.brand, { now });
+  assert.ok(m.html.includes("https://book.example.nz/riley"));
+  assert.ok(m.html.includes('href="https://book.example.nz"'), "{clinic_booking_url} is always the clinic's");
 });
 
 test("tracking: links go through the click route, a pixel is added, unsubscribe shows", () => {

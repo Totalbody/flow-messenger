@@ -32,11 +32,13 @@ export const DEFAULTS = {
   quiet: { from: 21, to: 8 },
   mode: "test",       // "test" sends every message to testEmail; "live" sends to patients
   testEmail: "",
-  locations: {},      // { <Cliniko business id>: { parking } }
+  locations: {},      // { <Cliniko business id>: { parking, bookingUrl } }
+  practitioners: {},  // { <Cliniko practitioner id>: { bookingUrl } }
 };
 
 const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v || "")) ? String(v).toLowerCase() : d);
 const pick = (v, list, d) => (list.includes(v) ? v : d);
+const httpUrl = (u) => { const c = cleanUrl(u); return c.startsWith("http") ? c : ""; };
 const s = (v, max) => String(v ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, max);
 const email = (v) => { const x = s(v, 200); return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(x) ? x : ""; };
 const hour = (v, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 23 ? n : d; };
@@ -68,8 +70,9 @@ export function normaliseBrand(b = {}) {
 }
 
 export function normaliseSettings(raw = {}) {
-  const locs = {};
-  for (const [id, v] of Object.entries(raw.locations || {})) if (/^\d{1,25}$/.test(id)) locs[id] = { parking: s(v?.parking, 200) };
+  const locs = {}, pracs = {};
+  for (const [id, v] of Object.entries(raw.locations || {}).slice(0, 200)) if (/^\d{1,25}$/.test(id)) locs[id] = { parking: s(v?.parking, 200), bookingUrl: httpUrl(v?.bookingUrl) };
+  for (const [id, v] of Object.entries(raw.practitioners || {}).slice(0, 500)) if (/^\d{1,25}$/.test(id) && httpUrl(v?.bookingUrl)) pracs[id] = { bookingUrl: httpUrl(v.bookingUrl) };
   const q = raw.quiet || {};
   return {
     brand: normaliseBrand(raw.brand),
@@ -79,7 +82,17 @@ export function normaliseSettings(raw = {}) {
     mode: raw.mode === "live" ? "live" : "test",
     testEmail: email(raw.testEmail),
     locations: locs,
+    practitioners: pracs,
   };
 }
 
 export const settingsOf = (clinic) => normaliseSettings(clinic?.settings || {});
+
+// The booking link for one visit: the practitioner's own, else the location's,
+// else the clinic's, else the website. Read at send time, so a link changed in
+// Settings reaches emails already waiting to go.
+export function bookingUrlFor(st, d = {}) {
+  return (d.practitionerId && st.practitioners?.[d.practitionerId]?.bookingUrl)
+    || (d.businessId && st.locations?.[d.businessId]?.bookingUrl)
+    || st.brand?.bookingUrl || st.brand?.website || "";
+}
