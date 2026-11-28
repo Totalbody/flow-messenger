@@ -40,7 +40,7 @@ const I = {
   check: P('<path d="M20 6 9 17l-5-5"/>'), x: P('<path d="M18 6 6 18M6 6l12 12"/>'), menu: P('<path d="M4 6h16M4 12h16M4 18h16"/>'),
   out: P('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'), clock: P('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   phone: P('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'), desktop: P('<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
-  upload: P('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>'), refresh: P('<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>'),
+  upload: P('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>'), download: P('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>'), refresh: P('<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>'),
   booked: P('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4"/>'),
   before: P('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/>'),
   after: P('<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>'),
@@ -231,7 +231,10 @@ async function messages() {
   const c = clinic(), list = c.settings.messages;
   const menu = `<div class="menu"><button data-act="newmenu">${I.plus}New message</button><div class="pop" hidden id="newpop">
     ${Object.entries(S.meta.triggers).map(([k, v]) => `<button data-act="new" data-trigger="${k}">${triIcon(k).replace('class="ic"', 'class="ic" style="width:30px;height:30px"')}<span>${esc(v.label)}</span></button>`).join("")}</div></div>`;
-  page(pageHead("Messages", "The emails Flow Messenger sends by itself, and when. Switch them on and off, or open one to change who gets it and what it says.", menu) + banners() + `<div id="ml"></div>`);
+  const io = `<button class="ghost" data-act="export" title="Save every message, the branding and the location details as a file">${I.download}Export</button>
+    <label class="btn ghost" title="Load messages from a file exported from Flow Messenger">${I.upload}Import<input type="file" accept="application/json,.json" data-import="1" hidden></label>`;
+  page(pageHead("Messages", "The emails Flow Messenger sends by itself, and when. Switch them on and off, or open one to change who gets it and what it says.", io + menu) + banners() + `<div id="imp"></div><div id="ml"></div>`);
+  drawImport();
   if (!S.dash) api("dashboard", { params: { id: S.cid, days: 30 } }).then((d) => { S.dash = d; drawList(); }).catch(() => {});
   drawList();
   function drawList() {
@@ -251,6 +254,62 @@ async function messages() {
   }
 }
 
+/* ---------- import / export ---------- */
+const EXPORT_APP = "flow-messenger";
+function exportFile() {
+  const c = clinic(), s = c.settings;
+  const strip = (m) => { const { builtin, summary, ...rest } = m; return rest; };
+  const file = { app: EXPORT_APP, version: 1, exportedAt: new Date().toISOString(), clinic: c.name,
+    messages: s.messages.map(strip), brand: s.brand, locations: s.locations, practitioners: s.practitioners };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = `${(c.name || "clinic").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-messages.json`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast("Saved a copy of your messages");
+}
+async function readImport(file) {
+  let f;
+  try { f = JSON.parse(await file.text()); } catch { throw new Error("That file isn't a Flow Messenger export (it couldn't be read)."); }
+  if (!f || f.app !== EXPORT_APP || !Array.isArray(f.messages)) throw new Error("That file isn't a Flow Messenger export.");
+  if (Number(f.version) > 1) throw new Error("That file is from a newer Flow Messenger. Update this one first.");
+  S.imp = { name: file.name, f, use: { messages: true, brand: !!f.brand, places: !!(f.locations || f.practitioners) } };
+  if (!S.lists) loadLists().then(drawImport).catch(() => {});
+  drawImport();
+}
+function drawImport() {
+  const box = $("#imp"); if (!box) return;
+  const x = S.imp; if (!x) { box.innerHTML = ""; return; }
+  const f = x.f, L = S.lists, have = (list, id) => !L || (L[list] || []).some((y) => String(y.id) === String(id));
+  const locIds = Object.keys(f.locations || {}), pracIds = Object.keys(f.practitioners || {});
+  const missing = [...locIds.filter((id) => !have("locations", id)), ...pracIds.filter((id) => !have("practitioners", id))].length;
+  const refs = f.messages.filter((m) => [...(m.who?.locations || []).map((id) => ["locations", id]), ...(m.who?.practitioners || []).map((id) => ["practitioners", id]), ...(m.who?.types || []).map((id) => ["types", id])].some(([l, id]) => !have(l, id)));
+  const on = f.messages.filter((m) => m.on);
+  const tick = (k, label, hint) => `<label class="check"><input type="checkbox" data-imp="${k}"${x.use[k] ? " checked" : ""}><span>${label}<small>${hint}</small></span></label>`;
+  box.innerHTML = `<div class="card" style="margin-top:16px"><h2>Import ${esc(x.name)}</h2>
+    <p class="muted" style="margin:0 0 12px">${f.clinic ? `Exported from <b>${esc(f.clinic)}</b>. ` : ""}${f.messages.length} messages, ${on.length} of them switched on. Nothing changes until you press Import.</p>
+    <div class="stack">
+      ${tick("messages", "Messages", `Replaces every message here with the ${f.messages.length} in the file: ${esc(f.messages.slice(0, 6).map((m) => m.name).join(", "))}${f.messages.length > 6 ? " and more" : ""}.`)}
+      ${f.brand ? tick("brand", "Branding", "Colours, fonts, header, contact details and links. Your logo stays as it is.") : ""}
+      ${f.locations || f.practitioners ? tick("places", "Location details and booking links", `${locIds.length} location${locIds.length === 1 ? "" : "s"} and ${pracIds.length} practitioner link${pracIds.length === 1 ? "" : "s"}, added to what's here.`) : ""}
+    </div>
+    ${L && (missing || refs.length) ? `<div class="banner" style="margin-top:12px">${I.alert}<div>${missing ? `${missing === 1 ? "1 location or practitioner in the file isn't" : `${missing} locations or practitioners in the file aren't`} in this clinic's Cliniko, so ${missing === 1 ? "its details" : "their details"} won't be used. ` : ""}${refs.length ? `${refs.length} message${refs.length === 1 ? " is" : "s are"} limited to locations, practitioners or appointment types this clinic doesn't have (${esc(refs.slice(0, 3).map((m) => m.name).join(", "))}${refs.length > 3 ? " and more" : ""}) — check who they go to after importing.` : ""}</div></div>` : ""}
+    <div class="inline" style="margin-top:14px"><button data-act="doimport"${Object.values(x.use).some(Boolean) ? "" : " disabled"}>${I.check}Import</button><button class="quiet" data-act="cancelimport">Cancel</button>
+      <span class="small muted">New messages arrive as they were in the file — switched on or off. Test mode stays as it is.</span></div></div>`;
+}
+async function doImport() {
+  const x = S.imp, f = x.f, cur = clinic().settings, out = {};
+  if (x.use.messages) out.messages = f.messages;
+  if (x.use.brand && f.brand) out.brand = { ...cur.brand, ...f.brand, logo: cur.brand.logo || f.brand.logo || "" };
+  if (x.use.places) {
+    const merge = (a = {}, b = {}) => { const o = { ...a }; for (const [id, v] of Object.entries(b)) o[id] = { ...(a[id] || {}), ...v }; return o; };
+    out.locations = merge(cur.locations, f.locations); out.practitioners = merge(cur.practitioners, f.practitioners);
+  }
+  if (out.messages && !confirm(`Replace your ${cur.messages.length} messages with the ${f.messages.length} in ${x.name}? Anything already scheduled still goes as planned.`)) return;
+  const d = await post("settings", { settings: out });
+  refreshClinic(d.clinic); S.imp = null; S.dirty = false;
+  toast("Imported"); messages();
+}
+
 /* ---------- message editor ---------- */
 const DEF_TIMING = { booked: { delayMins: 0 }, before: { mode: "day", days: 1, hour: 10 }, after: { mode: "hours", hours: 3 }, cancelled: { delayMins: 60 }, dna: { delayMins: 120 }, lapsed: { weeks: 8, hour: 10 } };
 async function editor(id) {
@@ -265,7 +324,7 @@ async function editor(id) {
   } else rule = clone(c.settings.messages.find((m) => m.id === id) || {});
   if (!rule.id) { page(pageHead("Message not found") + `<a href="#/messages">Back to messages</a>`); return; }
   S.edit = rule;
-  S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, view: S.ui.view || "desktop" };
+  S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", reasonPick: rule.who.reasons?.length ? "only" : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, view: S.ui.view || "desktop" };
   drawEditor();
   loadLists().then(() => { if (S.edit === rule) { drawEditor(); } });
   loadAssets().catch(() => {});
@@ -312,7 +371,13 @@ function whenFields(r) {
   let rest = "";
   if (r.trigger === "booked") rest = `<div class="inline">Send it ${delaySel(t.delayMins)} <span class="muted">after the booking is made</span></div>
     ${r.who.patients === "new" ? `<p class="hint">Goes once per new patient's first booking. If that visit is moved, it isn't sent again.</p>` : `<p class="hint">Also goes again if the appointment is moved to a new time.</p>`}`;
-  if (r.trigger === "cancelled") rest = `<div class="inline">Send it ${delaySel(t.delayMins)} <span class="muted">after the cancellation</span></div><p class="hint">Only for a visit cancelled before it happened, and only if it was cancelled in the last day.</p>`;
+  if (r.trigger === "cancelled") {
+    const days = [1, 2, 3, 4, 5, 7, 10, 14, 21, 28]; if (t.mode === "day" && !days.includes(t.days)) days.push(t.days);
+    rest = `${seg("timing.mode", [["soon", "Soon after"], ["day", "Days later"]], t.mode === "day" ? "day" : "soon", "edit", true)}
+    ${t.mode === "day" ? `<div class="inline">Send it <select data-o="edit" data-k="timing.days" data-t="int">${days.sort((a, b) => a - b).map((d) => opt(d, d === 1 ? "the day after" : `${d} days after`, t.days)).join("")}</select> the cancellation, at ${hourSel("timing.hour", t.hour)}</div>`
+      : `<div class="inline">Send it ${delaySel(t.delayMins)} <span class="muted">after the cancellation</span></div>`}
+    <p class="hint">Only for a visit cancelled before it happened${t.mode === "day" ? ". A come-back email like this one usually skips patients who have already booked again (Options below)." : ", and only if it was cancelled in the last day."}</p>`;
+  }
   if (r.trigger === "dna") rest = `<div class="inline">Send it ${delaySel(t.delayMins, "Straight away")} <span class="muted">after the visit is marked "did not arrive" in Cliniko</span></div>`;
   if (r.trigger === "before") rest = `${seg("timing.mode", [["day", "On a day before"], ["hours", "A number of hours before"]], t.mode, "edit", true)}
     ${t.mode === "hours" ? `<div class="inline">Send it <select data-o="edit" data-k="timing.hours" data-t="int">${[1, 2, 3, 4, 6, 8, 12, 24, 48, 72].map((h) => opt(h, plural(h, "hour"), t.hours)).join("")}</select> before the appointment</div>`
@@ -336,7 +401,11 @@ function whoFields(r) {
     <div class="f"><span>Patients</span>${seg("who.patients", [["all", "Everyone"], ["new", "New patients"], ["returning", "Returning patients"]], w.patients, "edit", true)}
       <span class="hint">${w.patients === "new" ? "Only a patient's first visit to the clinic." : w.patients === "returning" ? "Only patients who have been before." : "Every patient with an email address in Cliniko."}</span></div>
     <div class="f"><span>Appointment types</span>${seg("ui.typesPick", [["all", "All types"], ["only", "Only these"], ["except", "All except these"]], S.ui.typesPick, "ui", true)}
-      ${S.ui.typesPick !== "all" ? checklist(L.types || [], "who.types", w.types) : ""}</div>
+      ${S.ui.typesPick !== "all" ? checklist(L.types || [], "who.types", w.types) : ""}
+      <label class="f" style="margin-top:8px"><span>Leave out types whose name includes <em>optional — separate words with commas</em></span><input data-o="edit" data-k="who.skipWords" data-t="list" value="${esc((w.skipWords || []).join(", "))}" placeholder="e.g. telehealth" maxlength="300"></label></div>
+    ${r.trigger === "cancelled" ? `<div class="f"><span>Cancellation reason</span>${seg("ui.reasonPick", [["all", "Any reason"], ["only", "Only these reasons"]], S.ui.reasonPick, "ui", true)}
+      ${S.ui.reasonPick !== "all" ? checklist(Object.entries(S.meta.reasons || {}).map(([id, name]) => ({ id, name })), "who.reasons", w.reasons || []) : ""}
+      <span class="hint">The reason chosen in Cliniko when the appointment was cancelled — so a patient who's feeling better gets a different email from one who was sick.</span></div>` : ""}
     <div class="f"><span>Practitioners</span>${seg("ui.pracPick", [["all", "Any practitioner"], ["only", "Only these"]], S.ui.pracPick, "ui", true)}
       ${S.ui.pracPick !== "all" ? checklist(L.practitioners || [], "who.practitioners", w.practitioners) : ""}</div>
     ${multiLoc ? `<div class="f"><span>Locations</span>${seg("ui.locPick", [["all", "Every location"], ["only", "Only these"]], S.ui.locPick, "ui", true)}
@@ -374,7 +443,8 @@ function blockCard(b, i, all) {
   if (b.t === "video") body = `<label class="f"><span>Video link <em>YouTube, Vimeo or any web address</em></span><input id="b${i}-url" data-o="edit" data-k="${k("url")}" value="${esc(b.url)}" placeholder="https://www.youtube.com/watch?v=…"></label>
     <label class="f"><span>Button words</span><input id="b${i}-text" data-o="edit" data-k="${k("text")}" value="${esc(b.text)}" maxlength="60"></label>
     <span class="hint">Email can't play video, so patients see the video's picture and a button that opens it. YouTube links show their picture automatically.</span>`;
-  if (b.t === "details") body = `<p class="muted small">Shows the day and time, who they're seeing, the address and parking — filled in from Cliniko for each patient.</p>`;
+  if (b.t === "details") body = `<p class="muted small">Shows the day and time, who they're seeing, the address with directions, and the location's parking and getting-in notes — filled in from Cliniko for each patient.</p>
+    <label class="check"><input type="checkbox" data-o="edit" data-k="${k("type")}"${b.type ? " checked" : ""}>Show the appointment type too</label>`;
   if (b.t === "divider") body = `<p class="muted small">A thin line across the email.</p>`;
   if (b.t === "spacer") body = `<label class="f"><span>Height <em>${b.size}px</em></span><input type="range" min="8" max="64" step="4" data-o="edit" data-k="${k("size")}" data-t="int" value="${b.size}"></label>`;
   return `<div class="blk"><div class="bh"><b>${I[b.t]}${LABEL[b.t]}</b>
@@ -535,7 +605,10 @@ function drawSettings() {
       <p class="hint" style="margin-top:8px">Clinic time (${esc(tz())}). Anything due overnight waits for the morning.</p></div>
     <div class="card"><h2>Locations</h2>${L?.locations?.length ? `<div class="stack">${L.locations.map((l) => `<div class="locrow"><div class="lochead"><b>${esc(l.name)}</b> <span class="muted small">${esc(l.address)}</span></div><div class="grid2">
         <label class="f"><span>Parking</span><input data-loc="${esc(l.id)}" data-lk="parking" value="${esc(s.locations[l.id]?.parking || "")}" placeholder="e.g. Free parking at the back" maxlength="200"></label>
-        <label class="f"><span>Booking link <em>optional</em></span><input data-loc="${esc(l.id)}" data-lk="bookingUrl" value="${esc(s.locations[l.id]?.bookingUrl || "")}" placeholder="${clinicLinkHint()}"></label></div></div>`).join("")}</div><p class="hint" style="margin-top:8px">Parking shows in the appointment details block. A location's booking link is used when the practitioner has none of their own.</p>` : `<p class="muted">${L?.error ? esc(L.error) : L ? "No locations in Cliniko." : "Loading from Cliniko…"}</p>`}</div>
+        <label class="f"><span>Getting in <em>optional</em></span><input data-loc="${esc(l.id)}" data-lk="access" value="${esc(s.locations[l.id]?.access || "")}" placeholder="e.g. Use the side door by the pool" maxlength="200"></label>
+        <label class="f"><span>Phone <em>blank = the clinic's</em></span><input data-loc="${esc(l.id)}" data-lk="phone" value="${esc(s.locations[l.id]?.phone || "")}" placeholder="${esc(clinic().settings.brand.phone || "09 123 4567")}" maxlength="40"></label>
+        <label class="f"><span>Review link <em>blank = the clinic's</em></span><input data-loc="${esc(l.id)}" data-lk="reviewUrl" value="${esc(s.locations[l.id]?.reviewUrl || "")}" placeholder="https://g.page/r/…"></label>
+        <label class="f"><span>Booking link <em>optional</em></span><input data-loc="${esc(l.id)}" data-lk="bookingUrl" value="${esc(s.locations[l.id]?.bookingUrl || "")}" placeholder="${clinicLinkHint()}"></label></div></div>`).join("")}</div><p class="hint" style="margin-top:8px">Parking and getting in show in the appointment details block; {phone} and {review_url} use the location's own when set. A location's booking link is used when the practitioner has none of their own. A Cliniko booking page fills in the location, practitioner and appointment type for the patient.</p>` : `<p class="muted">${L?.error ? esc(L.error) : L ? "No locations in Cliniko." : "Loading from Cliniko…"}</p>`}</div>
     <div class="card"><h2>Booking links</h2>${L?.practitioners?.length ? `<p class="hint" style="margin:-4px 0 12px">The <b>Book again</b> button in a cancellation, missed-visit or "it's been a while" email goes to the booking page of the practitioner they saw. Leave a practitioner blank to use the location's link, then the clinic's (Branding).</p><div class="stack">${L.practitioners.map((p) => `<label class="f"><span>${esc(p.name)}</span><input data-prac="${esc(p.id)}" value="${esc(s.practitioners[p.id]?.bookingUrl || "")}" placeholder="${clinicLinkHint()}"></label>`).join("")}</div>` : `<p class="muted">${L?.error ? esc(L.error) : L ? "No practitioners in Cliniko." : "Loading from Cliniko…"}</p>`}</div>
     <div class="card"><h2>Clinic</h2><div class="stack"><label class="f"><span>Name</span><input data-o="set" data-k="name" value="${esc(s.name)}" maxlength="120"></label>
       <label class="check"><input type="checkbox" data-o="set" data-k="active"${s.active ? " checked" : ""}><span>Sending is on<small>Untick to pause every email for this clinic.</small></span></label></div></div>
@@ -595,12 +668,19 @@ function afterChange(o, k, rr) {
     if (S.ui.typesPick === "all") w.types = []; else w.typesMode = S.ui.typesPick;
     if (S.ui.pracPick === "all") w.practitioners = [];
     if (S.ui.locPick === "all") w.locations = [];
+    if (S.ui.reasonPick === "all") w.reasons = [];
+    else if (!Array.isArray(w.reasons)) w.reasons = [];
     dirty(); drawEditor(); return;
   }
   if (o !== "days") dirty();
   if (o === "edit") {
     if (k === "trigger") { S.edit.timing = clone(DEF_TIMING[S.edit.trigger]); }
-    if (k === "timing.mode") { const d = DEF_TIMING[S.edit.trigger]; S.edit.timing = S.edit.trigger === "before" ? (S.edit.timing.mode === "hours" ? { mode: "hours", hours: 2 } : d) : (S.edit.timing.mode === "day" ? { mode: "day", days: 1, hour: 10 } : d); }
+    if (k === "timing.mode") {
+      const d = clone(DEF_TIMING[S.edit.trigger]), m = S.edit.timing.mode, tr = S.edit.trigger;
+      S.edit.timing = tr === "before" ? (m === "hours" ? { mode: "hours", hours: 2 } : d)
+        : tr === "cancelled" ? (m === "day" ? { mode: "day", days: 3, hour: 10 } : d)
+        : (m === "day" ? { mode: "day", days: 1, hour: 10 } : d);
+    }
     if (rr || k === "on") return drawEditor();
     if (k === "name") { const h = $(".top h1"); if (h) h.textContent = S.edit.name || "Message"; }
     if (/\.(width|size)$/.test(k)) { const lab = document.activeElement?.closest(".f")?.querySelector("em"); if (lab) lab.textContent = getPath(S.edit, k) + (k.endsWith("width") ? "%" : "px"); }
@@ -619,6 +699,7 @@ function bind(el) {
   const o = el.dataset.o || "edit", k = el.dataset.k;
   let v = el.type === "checkbox" ? el.checked : el.value;
   if (el.dataset.t === "int") v = Number(v);
+  if (el.dataset.t === "list") v = String(v).split(",").map((x) => x.trim()).filter(Boolean);
   if (o === "brand" && el.type === "text" && /colour|background|card|heading|text$/i.test(k) && k !== "text") {
     if (v === "" && k === "buttonColour") { /* blank = main colour */ } else if (!/^#[0-9a-f]{6}$/i.test(v)) return;
   }
@@ -654,6 +735,8 @@ document.addEventListener("change", async (e) => {
     return;
   }
   if (el.id === "actkind") { S.act.kind = el.value; loadActivity(false); return; }
+  if (el.dataset.import) { const file = el.files?.[0]; el.value = ""; if (file) readImport(file).catch(fail); return; }
+  if (el.dataset.imp && S.imp) { S.imp.use[el.dataset.imp] = el.checked; drawImport(); return; }
   if (el.dataset.up) {
     const file = el.files?.[0]; if (!file) return;
     const [kind, idx] = el.dataset.up.split(":");
@@ -685,6 +768,9 @@ document.addEventListener("submit", async (e) => {
 });
 
 const ACT = {
+  export: () => exportFile(),
+  doimport: (el) => { el.disabled = true; doImport().catch(fail).finally(() => { el.disabled = false; }); },
+  cancelimport: () => { S.imp = null; drawImport(); },
   menu() { document.body.classList.toggle("menu-open"); },
   signout(el, e) { e.preventDefault(); signOut(""); },
   set(el) {

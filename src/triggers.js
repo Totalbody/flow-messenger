@@ -3,6 +3,7 @@
 // to queue and when. No I/O here, so every rule is tested in test/triggers.test.js.
 
 import { localDay, addDays, atLocal, outOfQuietHours } from "./time.js";
+import { REASONS } from "./messages.js";
 
 const H = 3600e3, MIN = 60e3;
 const iso = (d) => d.toISOString();
@@ -20,6 +21,12 @@ export function matchesWho(who, a) {
   }
   if (who.practitioners?.length && !who.practitioners.includes(String(a.practitionerId))) return false;
   if (who.locations?.length && !who.locations.includes(String(a.businessId))) return false;
+  // A type left out by a word in its name ("telehealth"). An unknown name never blocks.
+  if (who.skipWords?.length && a.typeName) {
+    const n = String(a.typeName).toLowerCase();
+    if (who.skipWords.some((w) => n.includes(w))) return false;
+  }
+  if (who.reasons?.length && !who.reasons.includes(a.cancellationReason ? String(a.cancellationReason) : "none")) return false;
   return true;
 }
 
@@ -97,7 +104,9 @@ export function decideCancelled(a, rules, ctx) {
   const { ok, needsFirstVisit } = screen(rules.filter((r) => r.trigger === "cancelled"), a);
   out.needsFirstVisit = needsFirstVisit;
   for (const r of ok) {
-    const at = new Date(Math.max(now.getTime(), a.cancelledAt.getTime() + r.timing.delayMins * MIN));
+    const t = r.timing;
+    const due = t.mode === "day" ? atLocal(addDays(localDay(a.cancelledAt, tz), t.days), t.hour, 0, tz) : new Date(a.cancelledAt.getTime() + t.delayMins * MIN);
+    const at = new Date(Math.max(now.getTime(), due.getTime()));
     out.picks.push({ rule: r, ref: a.id, sendAt: outOfQuietHours(at, tz, quiet) });
   }
   return out;
@@ -145,7 +154,7 @@ export function describe(rule, names = {}) {
     booked: () => `When booked, ${mins(t.delayMins)}`,
     before: () => (t.mode === "hours" ? `${t.hours} hour${t.hours === 1 ? "" : "s"} before` : `${t.days === 1 ? "The day" : `${t.days} days`} before, at ${hr(t.hour)}`),
     after: () => (t.mode === "day" ? `${t.days === 1 ? "The day" : `${t.days} days`} after, at ${hr(t.hour)}` : `${t.hours} hour${t.hours === 1 ? "" : "s"} after`),
-    cancelled: () => `When cancelled, ${mins(t.delayMins)}`,
+    cancelled: () => (t.mode === "day" ? `${t.days === 1 ? "The day" : `${t.days} days`} after a cancellation, at ${hr(t.hour)}` : `When cancelled, ${mins(t.delayMins)}`),
     dna: () => `After a missed visit, ${mins(t.delayMins)}`,
     lapsed: () => `${t.weeks} week${t.weeks === 1 ? "" : "s"} after their last visit, at ${hr(t.hour)}`,
   }[rule.trigger]();
@@ -158,6 +167,9 @@ export function describe(rule, names = {}) {
     const label = list.length === n && n <= 2 ? list.join(", ") : `${n} appointment type${n === 1 ? "" : "s"}`;
     who.push(rule.who.typesMode === "except" ? `Not ${label}` : label);
   }
+  if (rule.who.skipWords?.length) who.push(`Not types named ${rule.who.skipWords.map((w) => `"${w}"`).join(", ")}`);
+  const rs = rule.who.reasons || [];
+  if (rs.length) who.push(rs.length <= 2 ? `Reason: ${rs.map((x) => (REASONS[x] || x).toLowerCase()).join(", ")}` : `${rs.length} cancellation reasons`);
   if (rule.who.practitioners.length) who.push(`${rule.who.practitioners.length} practitioner${rule.who.practitioners.length === 1 ? "" : "s"}`);
   if (rule.who.locations.length) who.push(`${rule.who.locations.length} location${rule.who.locations.length === 1 ? "" : "s"}`);
   return [when, ...(who.length ? who : ["Everyone"])].join(" · ");

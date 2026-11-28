@@ -13,6 +13,14 @@ sent, opened and clicked.
   not seen for N weeks), a timing, who gets it (new/returning patients, appointment types,
   practitioners, locations) and a list of content blocks (heading, text, button, picture, video,
   appointment details, line, space).
+- A message can also leave out appointment types by a word in their name ("telehealth"), and a
+  cancellation follow-up can be limited to Cliniko's cancellation reasons (feeling better,
+  condition worse, sick, away, work, other) and sent a set number of days later at a set hour.
+- Each location can carry its own parking and "getting in" notes, phone, review link and booking
+  link. A Cliniko booking page link is filled in with the visit's location, practitioner and type.
+- Import / export: Messages → Export saves a clinic's messages, branding and location details as a
+  file; Import loads one (it shows what's inside first, and keeps the clinic's logo and test/live
+  mode).
 - `src/triggers.js` (pure, tested) decides what each appointment needs and when. Matches go into
   the `queue` table; its unique key (clinic, message, appointment + start time) means nobody gets
   the same email twice. Each row is checked against Cliniko again just before it sends, so a

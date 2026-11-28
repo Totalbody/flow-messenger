@@ -6,7 +6,7 @@ import { db, ensureSchema } from "./db.js";
 import { open } from "./seal.js";
 import { client, linkId } from "./cliniko.js";
 import { decideAppointment, decideCancelled, decideDna, decideLapsed } from "./triggers.js";
-import { settingsOf, normaliseSettings, bookingUrlFor } from "./settings.js";
+import { settingsOf, normaliseSettings, bookingUrlFor, locationFor } from "./settings.js";
 import { localDay, addDays, atLocal, friendly } from "./time.js";
 import { renderEmail } from "./templates.js";
 import { sendEmail } from "./send.js";
@@ -67,6 +67,7 @@ function shape(raw, from) {
     endsAt: raw.ends_at ? new Date(raw.ends_at) : null,
     createdAt: new Date(raw.created_at),
     cancelledAt: raw.cancelled_at ? new Date(raw.cancelled_at) : null,
+    cancellationReason: raw.cancellation_reason != null && raw.cancellation_reason !== "" ? String(raw.cancellation_reason) : null,
     cancelled: !!raw.cancelled_at, deleted: !!raw.deleted_at, dna: !!raw.did_not_arrive,
     isNew: new Date(raw.created_at) > from,
     patientId: linkId(raw, "patient"), typeId: linkId(raw, "appointment_type"),
@@ -127,10 +128,13 @@ export async function checkClinic(clinic, now = new Date()) {
   const look = (path) => { if (!cache.has(path)) cache.set(path, api.get(path).catch(() => null)); return cache.get(path); };
   const ctx = { now, tz, quiet: s.quiet };
   let queued = 0, considered = 0;
+  const byWord = rules.some((r) => r.who.skipWords?.length);
 
   for (const [id, raw] of byId) {
     const a = shape(raw, fromD);
     a.prevStarts = prev.get(id) || [];
+    // Leaving types out by a word in their name needs the name; one look per type.
+    if (byWord && a.typeId) a.typeName = (await look(`/appointment_types/${a.typeId}`))?.name || null;
     let res = decideAll(raw, a, rules, ctx);
     if (res.needsFirstVisit && a.patientId) {
       const earlier = await look(q([`patient_id:=${a.patientId}`, `starts_at:<${raw.starts_at}`], 1));
@@ -151,6 +155,7 @@ export async function checkClinic(clinic, now = new Date()) {
     const patient = await look(`/patients/${a.patientId}`);
     const prac = a.practitionerId ? await look(`/practitioners/${a.practitionerId}`) : null;
     const type = a.typeId ? await look(`/appointment_types/${a.typeId}`) : null;
+    const reason = a.cancellationReason;
     const biz = a.businessId ? await look(`/businesses/${a.businessId}`) : null;
     const email = String(patient?.email || "").trim().toLowerCase() || null;
     const data = {
@@ -166,6 +171,8 @@ export async function checkClinic(clinic, now = new Date()) {
       parking: (s.locations?.[a.businessId] || {}).parking || null,
       practitionerId: a.practitionerId ? String(a.practitionerId) : null,
       businessId: a.businessId ? String(a.businessId) : null,
+      typeId: a.typeId ? String(a.typeId) : null,
+      ...(raw.cancelled_at ? { cancellationReason: reason, cancellationNote: String(raw.cancellation_note || "").slice(0, 300) || null } : {}),
     };
     for (const p of picks) {
       const r = await db().query(
@@ -173,7 +180,7 @@ export async function checkClinic(clinic, now = new Date()) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          ON CONFLICT (clinic_id, kind, ref) DO UPDATE SET status='pending', reason=NULL, send_at=EXCLUDED.send_at, data=EXCLUDED.data, to_email=EXCLUDED.to_email
            WHERE queue.status='skipped' AND queue.reason='appointment moved' AND EXCLUDED.status='pending'`,
-        [clinic.id, p.rule.id, p.rule.trigger, p.ref, id, a.patientId, p.sendAt, email, data, email ? "pending" : "skipped", email ? null : "no email on file"]);
+        [clinic.id, p.rule.id, p.rule.trigger, p.ref, id, a.patientId, p.sendAt, email, { ...data, dueAt: p.sendAt.toISOString() }, email ? "pending" : "skipped", email ? null : "no email on file"]);
       queued += r.rowCount;
     }
   }
@@ -207,7 +214,7 @@ async function checkBeforeSend(row, rule, api, now) {
       }
       if (t === "before" && new Date(st) <= now) return { skip: "the visit had already started" };
     }
-  } else if (now - new Date(row.created_at) > 3 * 24 * H) {
+  } else if (now - new Date(d.dueAt || row.created_at) > 3 * 24 * H) {
     return { skip: "too late to send" };
   }
   if ((t === "cancelled" || t === "dna") && rule.options.skipIfRebooked && d.patientId) {
@@ -227,7 +234,7 @@ async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app }
   const token = app ? tokenFor(rowId) : null;
   const unsub = app ? unsubscribeUrl(app, token) : null;
   const reason = test ? `This is a test from Flow Messenger${toPatient ? `. In live mode it would go to ${toPatient}` : ""}.` : undefined;
-  const mail = renderEmail(rule, { ...data, clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data) }, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
+  const mail = renderEmail(rule, { ...data, ...locationFor(s, data), clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data) }, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
   const subject = test ? `[Test] ${mail.subject}` : mail.subject;
   const headers = unsub ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined;
   const res = await sendEmail({ to, subject, html: mail.html, text: mail.text, headers,

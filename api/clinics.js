@@ -5,9 +5,9 @@ import crypto from "node:crypto";
 import { db, ensureSchema } from "../src/db.js";
 import { seal, open } from "../src/seal.js";
 import { client } from "../src/cliniko.js";
-import { settingsOf, normaliseSettings } from "../src/settings.js";
+import { settingsOf, normaliseSettings, bookingUrlFor, locationFor } from "../src/settings.js";
 import { renderEmail } from "../src/templates.js";
-import { TRIGGERS, TAGS, BLOCK_TYPES, BUILTINS, normaliseRule, starterFor } from "../src/messages.js";
+import { TRIGGERS, TAGS, BLOCK_TYPES, BUILTINS, REASONS, normaliseRule, starterFor } from "../src/messages.js";
 import { FONTS } from "../src/fonts.js";
 import { describe } from "../src/triggers.js";
 import { checkClinic, sendDue, sendTest } from "../src/engine.js";
@@ -28,13 +28,17 @@ function sample(rule, clinic, s, now = new Date()) {
   const offset = { booked: 6, before: rule.timing?.mode === "hours" ? 0 : rule.timing?.days || 1, after: 0, cancelled: 3, dna: 0, lapsed: -7 * (rule.timing?.weeks || 8) }[rule.trigger] ?? 1;
   let start = atLocal(addDays(today, offset), 9, 30, tz);
   if (rule.trigger === "before" && rule.timing?.mode === "hours") start = new Date(now.getTime() + rule.timing.hours * 3600e3);
-  const loc = Object.entries(s.locations || {})[0];
-  return {
+  // The first location the message is for (or that has notes), so its parking and phone show.
+  const ids = Object.keys(s.locations || {});
+  const businessId = (rule.who?.locations || []).find((id) => s.locations?.[id]) || ids[0] || null;
+  const d = {
     clinic: s.brand.displayName || clinic.name, tz, firstName: "Sam", lastName: "Taylor",
     startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 30 * 60e3).toISOString(), when: friendly(start, tz),
     practitioner: "Riley Morgan", appointmentType: "Initial consultation",
-    location: s.brand.address || "12 Example Road, Kowhai Bay", parking: loc?.[1]?.parking || "Free parking outside",
+    location: s.brand.address || "12 Example Road, Kowhai Bay", businessId,
   };
+  const l = locationFor(s, d);
+  return { ...d, ...l, parking: l.parking || (businessId ? "" : "Free parking outside"), bookingUrl: bookingUrlFor(s, d) };
 }
 
 const IMG = [
@@ -108,7 +112,7 @@ export default async function handler(req, res) {
         return res.json({
           clinics: rows.map(pub),
           meta: {
-            triggers: TRIGGERS, tags: TAGS, blockTypes: BLOCK_TYPES, builtins: BUILTINS,
+            triggers: TRIGGERS, tags: TAGS, blockTypes: BLOCK_TYPES, builtins: BUILTINS, reasons: REASONS,
             fonts: Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, { label: v.label, stack: v.stack, google: !!v.g }])),
             dryRun: process.env.MESSENGER_DRY_RUN === "1", fromEmail: process.env.FROM_EMAIL || "", appUrl: appUrl(req),
             webhook: !!process.env.RESEND_WEBHOOK_SECRET,

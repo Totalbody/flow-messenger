@@ -48,9 +48,12 @@ export function tagValues(data, brand, now = new Date()) {
     practitioner: data.practitioner || "", appointment_type: data.appointmentType || "",
     location: data.location || "", booking_url: data.bookingUrl || brand.bookingUrl || brand.website || "",
     clinic_booking_url: brand.bookingUrl || brand.website || "",
-    review_url: brand.reviewUrl || "", website: brand.website || "", phone: brand.phone || "",
+    review_url: data.reviewUrl || brand.reviewUrl || "", website: brand.website || "", phone: data.phone || brand.phone || "",
   };
 }
+// The appointment details panel: what, when, where, and the location's own notes.
+const detailRows = (vals, data, b = {}) => [["When", vals.when], ["With", vals.practitioner], ["Type", b.type ? vals.appointment_type : ""],
+  ["Where", vals.location], ["Parking", data.parking], ["Getting in", data.access]].filter(([, v]) => v);
 export const fillPlain = (s, vals) => String(s ?? "").replace(/\{([a-z_]+)\}/g, (m, k) => (k in vals ? vals[k] : m));
 
 // Clinic text with **bold**, *italic* and [links](https://…). Escaped first;
@@ -109,10 +112,12 @@ export function renderEmail(rule, data, brand, opt = {}) {
 
   // Blocks
   let firstHeading = true;
-  const details = () => {
-    const rows = [["When", vals.when], ["With", vals.practitioner], ["Where", vals.location], ["Parking", data.parking]].filter(([, v]) => v);
+  const details = (b) => {
+    const rows = detailRows(vals, data, b);
     if (!rows.length) return "";
-    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px">${rows.map(([k, v]) => `<tr><td style="padding:10px 16px;font:600 13px ${bf};color:${deep};width:90px;vertical-align:top">${k}</td><td style="padding:10px 16px;font:14px/1.5 ${bf};color:${ink}">${esc(v)}</td></tr>`).join("")}</table>`;
+    const map = (addr) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+    const cell = (k, v) => esc(v) + (k === "Where" ? `<br><a href="${esc(link(map(v)))}" style="color:${c};font-size:13px">Get directions</a>` : "");
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px">${rows.map(([k, v]) => `<tr><td style="padding:10px 16px;font:600 13px ${bf};color:${deep};width:90px;vertical-align:top">${k}</td><td style="padding:10px 16px;font:14px/1.5 ${bf};color:${ink}">${cell(k, v)}</td></tr>`).join("")}</table>`;
   };
   const button = (text, url, align) => `<table role="presentation" cellpadding="0" cellspacing="0" align="${align === "center" ? "center" : "left"}" style="margin:8px 0 18px"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:13px 26px;font:600 15px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table>`;
   const blocks = rule.content.blocks.map((b) => {
@@ -142,14 +147,14 @@ export function renderEmail(rule, data, brand, opt = {}) {
         const thumb = id ? `<a href="${esc(link(b.url))}"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="${esc(b.text)}" width="${W}" style="display:block;width:100%;max-width:${W}px;height:auto;border:0;border-radius:${Math.min(r, 10)}px"></a>` : "";
         return `<div style="margin:4px 0 6px">${thumb}</div>${button("&#9654;&nbsp; " + esc(fillPlain(b.text, vals)), b.url, "center")}`;
       }
-      case "details": return details();
+      case "details": return details(b);
       case "divider": return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="border-top:1px solid ${shade(ink, 0.82)};font-size:0;line-height:0">&nbsp;</td></tr></table>`;
       case "spacer": return `<div style="height:${b.size || 20}px;line-height:${b.size || 20}px;font-size:0">&nbsp;</div>`;
       default: return "";
     }
   }).join("\n");
 
-  const contact = [brand.showName !== false || !logo ? `<b style="color:${ink}">${name}</b>` : "", esc(brand.address), esc(brand.phone),
+  const contact = [brand.showName !== false || !logo ? `<b style="color:${ink}">${name}</b>` : "", esc(brand.address), esc(vals.phone),
     brand.website ? `<a href="${esc(link(brand.website))}" style="color:${muted}">${esc(brand.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : ""].filter(Boolean).join(" &middot; ");
   const note = brand.footerNote ? `<p style="margin:8px 0 0">${esc(fillPlain(brand.footerNote, vals)).replace(/\n/g, "<br>")}</p>` : "";
   const why = opt.reason || (rule.trigger === "lapsed" ? `You're receiving this because you've visited ${vals.clinic}.` : `You're receiving this because you have an appointment with ${vals.clinic}.`);
@@ -175,11 +180,11 @@ ${blocks}
       case "button": { const u = cleanUrl(fillPlain(b.url, vals)); return u ? `${fillPlain(b.text, vals)}: ${u}\n` : ""; }
       case "video": return b.url ? `${fillPlain(b.text, vals)}: ${b.url}\n` : "";
       case "image": return b.alt ? `[${fillPlain(b.alt, vals)}]\n` : "";
-      case "details": return [["When", vals.when], ["With", vals.practitioner], ["Where", vals.location], ["Parking", data.parking]].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n") + "\n";
+      case "details": return detailRows(vals, data, b).map(([k, v]) => `${k}: ${v}`).join("\n") + "\n";
       case "divider": return "---\n";
       default: return "";
     }
-  }).filter(Boolean).join("\n") + `\n--\n${[vals.clinic, brand.address, brand.phone, brand.website].filter(Boolean).join(" · ")}\n${why}${opt.unsubscribeUrl ? `\nUnsubscribe: ${opt.unsubscribeUrl}` : ""}\n`;
+  }).filter(Boolean).join("\n") + `\n--\n${[vals.clinic, brand.address, vals.phone, brand.website].filter(Boolean).join(" · ")}\n${why}${opt.unsubscribeUrl ? `\nUnsubscribe: ${opt.unsubscribeUrl}` : ""}\n`;
 
   return { subject, preheader, html, text };
 }
