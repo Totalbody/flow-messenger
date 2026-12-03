@@ -136,7 +136,7 @@ export function renderEmail(rule, data, brand, opt = {}) {
     if (!rows.length) return "";
     const map = (addr) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
     const cell = (k, v) => esc(v) + (k === "Where" ? `<br><a href="${esc(link(map(v)))}" style="color:${c};font-size:13px">Get directions</a>` : "");
-    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px">${rows.map(([k, v]) => `<tr><td style="padding:10px 16px;font:600 13px ${bf};color:${deep};width:90px;vertical-align:top">${k}</td><td style="padding:10px 16px;font:14px/1.5 ${bf};color:${ink}">${cell(k, v)}</td></tr>`).join("")}</table>`;
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px">${vals.when ? `<tr><td colspan="2" style="padding:18px 16px 10px;font:700 12px ${bf};letter-spacing:.07em;color:${deep}">YOUR APPOINTMENT<br><span style="font:700 21px/1.4 ${hf};letter-spacing:0;color:${head}">${esc(vals.date || vals.when)}</span>${vals.time ? `<br><span style="font:600 18px/1.4 ${bf};letter-spacing:0">${esc(vals.time)}</span>` : ""}</td></tr>` : ""}${rows.filter(([k]) => k !== "When" || !vals.when).map(([k, v]) => `<tr><td style="padding:8px 16px;font:600 13px ${bf};color:${deep};width:76px;vertical-align:top">${k}</td><td style="padding:8px 16px;font:15px/1.55 ${bf};color:${ink}">${cell(k, v)}</td></tr>`).join("")}</table>`;
   };
   // The receipt: number and date, each line, tax and total, who and what it was for.
   const receipt = () => {
@@ -153,21 +153,21 @@ export function renderEmail(rule, data, brand, opt = {}) {
     const pdf = rule.options?.pdf ? `<p style="margin:12px 0 0;font:13px ${bf};color:${muted}">A PDF copy is attached.</p>` : "";
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px"><tr><td style="padding:18px 20px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:700 13px ${bf};color:${deep};letter-spacing:.06em;text-transform:uppercase">Receipt ${esc(rc.number ? "#" + rc.number : "")}</td><td align="right" style="font:13px ${bf};color:${muted}">${vals.paid_date ? "Paid " + esc(vals.paid_date) : ""}</td></tr></table>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px">${items}${sums}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px"><tr><td style="padding:12px 0;font:700 12px ${bf};letter-spacing:.06em;color:${deep}">TOTAL PAID<br><span style="font:700 28px ${hf};letter-spacing:0;color:${head}">${esc(vals.amount)}</span></td></tr></table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px">${items}${sums}</table>
 ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}</p>` : ""}
 <p style="margin:8px 0 0;font:12px/1.5 ${bf};color:${muted}">${L.from.map(esc).join(" &middot; ")}</p>${pdf}
 </td></tr></table>`;
   };
-  const button = (text, url, align) => `<table role="presentation" cellpadding="0" cellspacing="0" align="${align === "center" ? "center" : "left"}" style="margin:8px 0 18px"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:13px 26px;font:600 15px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table>`;
+  const button = (text, url, align) => `<table role="presentation" cellpadding="0" cellspacing="0" align="${align === "center" ? "center" : "left"}" style="margin:8px 0 18px"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:14px 26px;font:600 15px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table>`;
   const blocks = rule.content.blocks.map((b) => {
     const al = b.align === "center" ? "center" : "left";
     switch (b.t) {
       case "heading": {
         const big = firstHeading; firstHeading = false;
-        return `<h${big ? 1 : 2} style="margin:${big ? "0 0 14px" : "10px 0 10px"};font:700 ${big ? 26 : 20}px/1.25 ${hf};color:${head};text-align:${al}">${inline(b.text, vals, link, c)}</h${big ? 1 : 2}>`;
+        return `<h${big ? 1 : 2} style="margin:${big ? "0 0 14px" : "10px 0 10px"};font:700 ${big ? 28 : 20}px/1.25 ${hf};color:${head};text-align:${al}">${inline(b.text, vals, link, c)}</h${big ? 1 : 2}>`;
       }
       case "text":
-        return String(b.text || "").split(/\n{2,}/).filter((p) => p.trim()).map((p) => `<p style="margin:0 0 14px;font:15px/1.6 ${bf};color:${ink};text-align:${al}">${inline(p.trim(), vals, link, c)}</p>`).join("");
+        return String(b.text || "").split(/\n{2,}/).filter((p) => p.trim()).map((p) => `<p style="margin:0 0 14px;font:16px/1.65 ${bf};color:${ink};text-align:${al}">${inline(p.trim(), vals, link, c)}</p>`).join("");
       case "button": {
         const u = cleanUrl(fillPlain(b.url, vals));
         return u ? button(esc(fillPlain(b.text, vals)), u, al) : "";
