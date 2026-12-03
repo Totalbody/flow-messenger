@@ -1,6 +1,7 @@
 // Send through Resend, from the shared address under the clinic's name.
 // MESSENGER_DRY_RUN=1 renders and logs everything but sends nothing.
-export async function sendEmail({ to, subject, html, text, fromName, replyTo, headers }) {
+// attachments: [{ filename, content (base64) }], e.g. a receipt's PDF.
+export async function sendEmail({ to, subject, html, text, fromName, replyTo, headers, attachments }) {
   if (process.env.MESSENGER_DRY_RUN === "1") return { id: "dry-run" };
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Error("RESEND_API_KEY not set");
@@ -14,6 +15,7 @@ export async function sendEmail({ to, subject, html, text, fromName, replyTo, he
       from: name ? `"${name}" <${addr}>` : addr, to: [to], subject, html, text,
       ...(replyTo ? { reply_to: replyTo } : {}),
       ...(headers ? { headers } : {}),
+      ...(attachments?.length ? { attachments } : {}),
     }),
   });
   if (!r.ok) {

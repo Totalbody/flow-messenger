@@ -52,8 +52,26 @@
   through the same settings save, so normaliseSettings is the only gate. A clinic's own setup (e.g.
   TBP's, built from tbp-cliniko-proxy's wording) is a FILE the clinic imports, never code in this repo.
   Not carried over from the proxy (needs features FM doesn't have): NPS/review flow, birthday,
-  school holidays, receipts, invoice reminders/statements, calendar invites, manage-booking links,
+  school holidays, invoice reminders/statements, calendar invites, manage-booking links,
   per-patient pre-filled intake links, AI-written cohort bodies.
+- Receipts (owner, 3 Dec: "add in receipts as well - triggers when someone pays in cliniko"): trigger
+  `paid`, built-in `receipt` (OFF by default — many clinics already email receipts from Cliniko).
+  Each run reads `/invoices` with `status:=20` (Paid), `updated_at:>` the window and `issue_date:>=`
+  30 days back; an invoice counts only if `closed_at` (when it became paid) is inside the window
+  (minus 48h grace once a clinic has been checked; a first check takes no backlog — a patient merge
+  restamps updated_at on old invoices, not closed_at). Ref `i<invoice id>`: one receipt per invoice.
+  `who.billedTo` "patient" leaves out an invoice whose free-text invoice_to doesn't name the patient
+  (blank = theirs); `who.skipPayers` are whole-word names ("ACC", "Southern Cross"). No new/returning,
+  never marketing. Lines from `/invoices/:id/invoice_items`: total_including_tax per line, tax from
+  tax_rate, Cliniko's own tax_amount when its total matches. Re-read just before sending: deleted,
+  archived or no longer paid → skipped; lines and total refreshed. A part-payment sends nothing until
+  the invoice is fully paid. Payment method isn't shown (the payments API isn't used).
+  `src/receipt.js` is pure (sums, billed-to); the `receipt` block and {invoice_number}/{amount}/
+  {paid_date} render it. `src/receipt-pdf.js` (pdfkit) is imported only when a receipt with a PDF
+  sends; Helvetica fonts are imported by name so Vercel bundles them; letters outside Latin-1 are
+  written plain (ā → a). A PDF that can't be made doesn't stop the email. Tax number: the location's
+  business_registration_name/value from Cliniko, else `brand.taxNumber`. Money sign from the
+  business's country_code, else the shard. Editor: "Download a sample PDF".
 - Tracking (`src/track.js`): HMAC tokens from MESSENGER_SEAL_KEY name one queue row; open pixel and
   signed click redirect in `api/t.js` (a tampered target is refused, never an open redirect);
   one-click List-Unsubscribe in `api/unsubscribe.js`; Resend webhook (`api/resend.js`, Svix signature,
@@ -68,7 +86,7 @@
   classic script clashes with window's own and kills the whole script; node --check can't see it,
   only a real browser run can. Buttons are inline-flex centred by default, so a grid of empty spans
   inside one (colour swatches) needs place-items/place-content stretch or it shrinks to nothing.
-- Next: receipt (PDF), own-domain sending via Resend's domains API, clinic logins, billing.
+- Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
   at desktop and phone width.

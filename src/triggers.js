@@ -4,6 +4,7 @@
 
 import { localDay, addDays, atLocal, outOfQuietHours } from "./time.js";
 import { REASONS } from "./messages.js";
+import { payerOk } from "./receipt.js";
 
 const H = 3600e3, MIN = 60e3;
 const iso = (d) => d.toISOString();
@@ -143,6 +144,24 @@ export function decideLapsed(a, rules, ctx) {
   return out;
 }
 
+// An invoice that became paid since the last check: a receipt per matching rule.
+// inv: { id, closedAt (when Cliniko marked it paid), patientId, typeId, typeName,
+//        practitionerId, businessId, invoiceTo, patientNames }
+// One receipt per invoice (ref "i<id>"); not sent more than 3 days late.
+export function decidePaid(inv, rules, ctx) {
+  const { now, tz, quiet } = ctx;
+  const out = { picks: [], needsFirstVisit: false };
+  if (!inv.closedAt || !inv.patientId) return out;
+  for (const r of rules) {
+    if (r.trigger !== "paid" || !matchesWho(r.who, inv) || !payerOk(r.who, inv)) continue;
+    const due = new Date(inv.closedAt.getTime() + r.timing.delayMins * MIN);
+    if (now - due > 3 * 24 * H) continue;
+    const at = new Date(Math.max(now.getTime(), due.getTime()));
+    out.picks.push({ rule: r, ref: `i${inv.id}`, sendAt: outOfQuietHours(at, tz, quiet), dueAt: due });
+  }
+  return out;
+}
+
 // The appointment start a queued ref was about ("<id>@<ISO>"), or null.
 export const startOfRef = (ref) => { const i = String(ref).indexOf("@"); return i > 0 && !String(ref).startsWith("p") ? String(ref).slice(i + 1) : null; };
 
@@ -157,6 +176,7 @@ export function describe(rule, names = {}) {
     cancelled: () => (t.mode === "day" ? `${t.days === 1 ? "The day" : `${t.days} days`} after a cancellation, at ${hr(t.hour)}` : `When cancelled, ${mins(t.delayMins)}`),
     dna: () => `After a missed visit, ${mins(t.delayMins)}`,
     lapsed: () => `${t.weeks} week${t.weeks === 1 ? "" : "s"} after their last visit, at ${hr(t.hour)}`,
+    paid: () => `When an invoice is paid, ${mins(t.delayMins)}`,
   }[rule.trigger]();
   const who = [];
   if (rule.who.patients === "new") who.push("New patients");
@@ -168,6 +188,11 @@ export function describe(rule, names = {}) {
     who.push(rule.who.typesMode === "except" ? `Not ${label}` : label);
   }
   if (rule.who.skipWords?.length) who.push(`Not types named ${rule.who.skipWords.map((w) => `"${w}"`).join(", ")}`);
+  if (rule.trigger === "paid") {
+    if (rule.who.billedTo !== "any") who.push("Billed to the patient");
+    const ps = rule.who.skipPayers || [];
+    if (ps.length) who.push(`Not billed to ${ps.slice(0, 2).join(", ")}${ps.length > 2 ? ` and ${ps.length - 2} more` : ""}`);
+  }
   const rs = rule.who.reasons || [];
   if (rs.length) who.push(rs.length <= 2 ? `Reason: ${rs.map((x) => (REASONS[x] || x).toLowerCase()).join(", ")}` : `${rs.length} cancellation reasons`);
   if (rule.who.practitioners.length) who.push(`${rule.who.practitioners.length} practitioner${rule.who.practitioners.length === 1 ? "" : "s"}`);

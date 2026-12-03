@@ -5,7 +5,8 @@
 import { db, ensureSchema } from "./db.js";
 import { open } from "./seal.js";
 import { client, linkId } from "./cliniko.js";
-import { decideAppointment, decideCancelled, decideDna, decideLapsed } from "./triggers.js";
+import { decideAppointment, decideCancelled, decideDna, decideLapsed, decidePaid } from "./triggers.js";
+import { receiptFrom, refreshReceipt, currencyFor } from "./receipt.js";
 import { settingsOf, normaliseSettings, bookingUrlFor, locationFor } from "./settings.js";
 import { localDay, addDays, atLocal, friendly } from "./time.js";
 import { renderEmail } from "./templates.js";
@@ -20,6 +21,9 @@ const APPTS = "individual_appointments";
 const q = (conds, per = 100) => `/${APPTS}?${conds.map((c) => `q[]=${encodeURIComponent(c)}`).join("&")}&per_page=${per}`;
 const count = (j) => j?.total_entries ?? (j?.[APPTS] || []).length;
 const VISIT_TRIGGERS = ["booked", "before", "after"];
+const INVOICE_DAYS = 30;            // receipts are for invoices issued in the last month (a patient merge restamps old ones)
+const PAID_GRACE_MS = 48 * H;       // a payment typed in later than it was taken is still caught; the queue key stops repeats
+const INVOICES = (conds) => `/invoices?${conds.map((c) => `q[]=${encodeURIComponent(c)}`).join("&")}&per_page=100`;
 
 export async function runAll({ budgetMs = 240_000 } = {}) {
   await ensureSchema();
@@ -93,10 +97,12 @@ export async function checkClinic(clinic, now = new Date()) {
   const today = localDay(now, tz);
   const daily = clinic.daily_on !== today;
 
-  const [changed, cancelled, deleted] = await Promise.all([
+  const paidRules = rules.filter((r) => r.trigger === "paid");
+  const [changed, cancelled, deleted, invoices] = await Promise.all([
     api.all(q([`updated_at:>${from}`]), APPTS, 30),
     api.all(q([`cancelled_at:>${from}`]), APPTS, 30),
     api.all(q([`deleted_at:>${from}`]), APPTS, 10).catch(() => []),
+    paidRules.length ? api.all(INVOICES(["status:=20", `updated_at:>${from}`, `issue_date:>=${addDays(today, -INVOICE_DAYS)}`]), "invoices", 10) : [],
   ]);
   const dayRows = [];
   if (daily && rules.length) {
@@ -112,10 +118,18 @@ export async function checkClinic(clinic, now = new Date()) {
     if (ids.length) await db().query("UPDATE queue SET status='skipped', reason=$3 WHERE clinic_id=$1 AND status='pending' AND appointment_id = ANY($2) AND trigger = ANY($4)", [clinic.id, ids, reason, VISIT_TRIGGERS]);
   }
 
+  const cache = new Map();
+  const look = (path) => { if (!cache.has(path)) cache.set(path, api.get(path).catch(() => null)); return cache.get(path); };
+  const ctx = { now, tz, quiet: s.quiet };
+
+  // Receipts. A first check only looks at the last few minutes, like visits do.
+  const paidFrom = new Date(fromD - (clinic.checked_at ? PAID_GRACE_MS : 0));
+  const paid = invoices.length ? await queuePaid({ clinic, s, api, look, rules: paidRules, invoices, ctx, paidFrom }) : 0;
+
   // Newest information wins: the daily list, then what changed, then cancellations.
   const byId = new Map();
   for (const raw of [...dayRows, ...changed, ...deleted, ...cancelled]) byId.set(String(raw.id), raw);
-  if (!byId.size) { await markChecked(clinic, now, daily, today); return { changed: changed.length, cancelled: cancelled.length, daily: daily ? 0 : null, queued: 0 }; }
+  if (!byId.size) { await markChecked(clinic, now, daily, today); return { changed: changed.length, cancelled: cancelled.length, daily: daily ? 0 : null, queued: paid, ...(paidRules.length ? { invoices: invoices.length } : {}) }; }
 
   // What start times we already wrote to each appointment's patient about.
   const { rows: prevRows } = await db().query(
@@ -124,10 +138,7 @@ export async function checkClinic(clinic, now = new Date()) {
     [clinic.id, [...byId.keys()], VISIT_TRIGGERS]);
   const prev = new Map(prevRows.map((r) => [r.appointment_id, r.starts.filter(Boolean).map((x) => new Date(x).toISOString())]));
 
-  const cache = new Map();
-  const look = (path) => { if (!cache.has(path)) cache.set(path, api.get(path).catch(() => null)); return cache.get(path); };
-  const ctx = { now, tz, quiet: s.quiet };
-  let queued = 0, considered = 0;
+  let queued = paid, considered = 0;
   const byWord = rules.some((r) => r.who.skipWords?.length);
 
   for (const [id, raw] of byId) {
@@ -185,7 +196,61 @@ export async function checkClinic(clinic, now = new Date()) {
     }
   }
   await markChecked(clinic, now, daily, today);
-  return { changed: changed.length, cancelled: cancelled.length, daily: daily ? dayRows.length : null, considered, queued };
+  return { changed: changed.length, cancelled: cancelled.length, daily: daily ? dayRows.length : null, considered, queued, ...(paidRules.length ? { invoices: invoices.length } : {}) };
+}
+
+const who = (p) => (p ? [p.title, p.first_name, p.last_name].filter(Boolean).join(" ") : null);
+const addressOf = (b) => (b ? [b.address_1, b.address_2, b.city].filter(Boolean).join(", ") : null);
+
+// Invoices that became paid since the last check: a receipt each, per message
+// that wants it (ref "i<invoice id>", so never twice for the same invoice).
+async function queuePaid({ clinic, s, api, look, rules, invoices, ctx, paidFrom }) {
+  let queued = 0;
+  for (const inv of invoices) {
+    const id = String(inv.id), ref = `i${id}`;
+    const closedAt = inv.closed_at ? new Date(inv.closed_at) : null;
+    if (String(inv.status) !== "20" || inv.deleted_at || inv.archived_at || !closedAt || closedAt <= paidFrom) continue;
+    const patientId = linkId(inv, "patient");
+    if (!patientId) continue;
+    // Overlapping windows see the same invoice again: one cheap look first.
+    const { rows: had } = await db().query("SELECT kind FROM queue WHERE clinic_id=$1 AND ref=$2 AND kind = ANY($3)", [clinic.id, ref, rules.map((r) => r.id)]);
+    const todo = rules.filter((r) => !had.some((h) => h.kind === r.id));
+    if (!todo.length) continue;
+
+    const appt = inv.appointment?.links?.self ? await look(inv.appointment.links.self) : null;
+    const typeId = appt ? linkId(appt, "appointment_type") : null;
+    const type = typeId ? await look(`/appointment_types/${typeId}`) : null;
+    const patient = await look(`/patients/${patientId}`);
+    const practitionerId = linkId(inv, "practitioner") || (appt ? linkId(appt, "practitioner") : null);
+    const businessId = linkId(inv, "business") || (appt ? linkId(appt, "business") : null);
+    const { picks } = decidePaid({ id, closedAt, patientId, typeId, typeName: type?.name || null, practitionerId, businessId,
+      invoiceTo: inv.invoice_to, patientNames: [patient?.first_name, patient?.last_name, patient?.preferred_first_name] }, todo, ctx);
+    if (!picks.length) continue;
+
+    const items = await api.all(`/invoices/${id}/invoice_items?per_page=100`, "invoice_items", 3);
+    const prac = practitionerId ? await look(`/practitioners/${practitionerId}`) : null;
+    const biz = businessId ? await look(`/businesses/${businessId}`) : null;
+    const receipt = receiptFrom({ invoice: inv, items, business: biz, patient, practitioner: prac, appointment: appt, typeName: type?.name, currency: currencyFor(biz?.country_code, clinic.shard) });
+    const email = String(patient?.email || "").trim().toLowerCase() || null;
+    const start = appt?.starts_at ? new Date(appt.starts_at) : null;
+    const data = {
+      clinic: s.brand.displayName || clinic.name, tz: ctx.tz,
+      firstName: patient?.preferred_first_name || patient?.first_name || "there", lastName: patient?.last_name || "",
+      patientId, invoiceId: id, invoiceNumber: String(inv.number ?? id),
+      ...(start ? { startsAt: start.toISOString(), endsAt: appt.ends_at || null, when: friendly(start, ctx.tz) } : {}),
+      practitioner: who(prac), appointmentType: type?.name || null, location: addressOf(biz),
+      practitionerId, businessId, typeId, receipt,
+    };
+    const why = !receipt ? "the invoice has no items" : !email ? "no email on file" : null;
+    for (const p of picks) {
+      const r = await db().query(
+        `INSERT INTO queue (clinic_id, kind, trigger, ref, appointment_id, patient_id, send_at, to_email, data, status, reason)
+         VALUES ($1,$2,'paid',$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (clinic_id, kind, ref) DO NOTHING`,
+        [clinic.id, p.rule.id, ref, linkId(inv, "appointment"), patientId, p.sendAt, email, { ...data, dueAt: p.dueAt.toISOString() }, why ? "skipped" : "pending", why]);
+      queued += r.rowCount;
+    }
+  }
+  return queued;
 }
 
 async function markChecked(clinic, now, daily, today) {
@@ -196,6 +261,20 @@ async function markChecked(clinic, now, daily, today) {
 async function checkBeforeSend(row, rule, api, now) {
   const t = row.trigger || rule.trigger, d = row.data || {};
   let data = d;
+  if (t === "paid") {
+    // Still paid, not deleted — and the lines and total as they stand now.
+    if (now - new Date(d.dueAt || row.created_at) > 3 * 24 * H) return { skip: "too late to send" };
+    if (!d.invoiceId) return { data };
+    let inv;
+    try { inv = await api.get(`/invoices/${d.invoiceId}`); }
+    catch (e) { if (/Cliniko 404/.test(e.message)) return { skip: "invoice deleted" }; throw e; }
+    if (inv.deleted_at) return { skip: "invoice deleted" };
+    if (inv.archived_at) return { skip: "invoice archived" };
+    if (String(inv.status) !== "20") return { skip: "invoice no longer paid" };
+    const receipt = refreshReceipt(d.receipt, inv, await api.all(`/invoices/${d.invoiceId}/invoice_items?per_page=100`, "invoice_items", 3));
+    if (!receipt) return { skip: "the invoice has no items" };
+    return { data: { ...d, receipt } };
+  }
   if (VISIT_TRIGGERS.includes(t) && row.appointment_id) {
     const start = d.startsAt ? new Date(d.startsAt) : null;
     if (t !== "after" && start && start <= now) return { skip: "the visit had already started" };
@@ -234,13 +313,36 @@ async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app }
   const token = app ? tokenFor(rowId) : null;
   const unsub = app ? unsubscribeUrl(app, token) : null;
   const reason = test ? `This is a test from Flow Messenger${toPatient ? `. In live mode it would go to ${toPatient}` : ""}.` : undefined;
-  const mail = renderEmail(rule, { ...data, ...locationFor(s, data), clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data) }, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
+  const full = { ...data, ...locationFor(s, data), clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data) };
+  const mail = renderEmail(rule, full, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
   const subject = test ? `[Test] ${mail.subject}` : mail.subject;
   const headers = unsub ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined;
-  const res = await sendEmail({ to, subject, html: mail.html, text: mail.text, headers,
+  const pdf = rule.trigger === "paid" && rule.options.pdf && data.receipt ? await receiptFile(full, s.brand, clinicName) : null;
+  const res = await sendEmail({ to, subject, html: mail.html, text: mail.text, headers, attachments: pdf?.file ? [pdf.file] : undefined,
     fromName: s.sender.fromName || s.brand.displayName || clinicName, replyTo: s.sender.replyTo || s.brand.email });
   const dry = process.env.MESSENGER_DRY_RUN === "1";
-  return { subject, providerId: res.id || null, test, to, reason: dry ? `dry run: not really emailed (would go to ${to})` : test ? `test mode, sent to ${to}` : null };
+  const note = [dry ? `dry run: not really emailed (would go to ${to})` : test ? `test mode, sent to ${to}` : "", pdf?.error ? `sent without the PDF (${pdf.error})` : ""].filter(Boolean).join("; ");
+  return { subject, providerId: res.id || null, test, to, reason: note || null };
+}
+
+// The clinic's logo for the PDF, if it's an uploaded PNG or JPEG.
+async function logoFor(ref) {
+  const m = /^(\d{1,12})\.([0-9a-f]{16})$/.exec(ref || "");
+  if (!m) return null;
+  const { rows: [a] } = await db().query("SELECT mime, bytes FROM assets WHERE id=$1 AND hash=$2", [m[1], m[2]]);
+  return a && /^image\/(png|jpeg)$/.test(a.mime) ? { mime: a.mime, bytes: a.bytes } : null;
+}
+
+// The receipt's PDF. A picture that won't go into it is left out; a PDF that
+// can't be made at all doesn't hold the email up — it goes without one.
+export async function receiptFile(data, brand, clinicName) {
+  const { receiptAttachment } = await import("./receipt-pdf.js");
+  const args = { receipt: data.receipt, data: { ...data, clinic: data.clinic || clinicName }, brand };
+  try { return { file: await receiptAttachment({ ...args, logo: await logoFor(brand.logo).catch(() => null) }) }; }
+  catch {
+    try { return { file: await receiptAttachment(args) }; }
+    catch (e) { console.error("receipt pdf:", e.message); return { error: String(e.message).slice(0, 120) }; }
+  }
 }
 
 export async function sendDue({ budgetMs = 60_000, now: at, app = appUrl() } = {}) {

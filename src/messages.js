@@ -11,6 +11,7 @@ export const TRIGGERS = {
   cancelled: { label: "When an appointment is cancelled" },
   dna:       { label: "When a patient doesn't arrive" },
   lapsed:    { label: "When a patient hasn't been back" },
+  paid:      { label: "When an invoice is paid" },
 };
 
 // Cliniko's own cancellation reasons (its API sends the code). "none" = no reason given.
@@ -19,7 +20,7 @@ export const REASONS = {
   "40": "Away", "60": "Work", "50": "Other", none: "No reason given",
 };
 
-export const BLOCK_TYPES = ["heading", "text", "button", "image", "video", "details", "divider", "spacer"];
+export const BLOCK_TYPES = ["heading", "text", "button", "image", "video", "details", "receipt", "divider", "spacer"];
 
 // Words a clinic can put in curly brackets. The engine fills them per patient.
 export const TAGS = {
@@ -38,12 +39,18 @@ export const TAGS = {
   review_url: "Your review link",
   website: "Your website",
   phone: "Clinic phone — the location's own, if set",
+  invoice_number: "Invoice number (receipts)",
+  amount: "Amount paid (receipts)",
+  paid_date: "Day it was paid (receipts)",
 };
+// Only a receipt has these; the editor offers them for "When an invoice is paid".
+export const RECEIPT_TAGS = ["invoice_number", "amount", "paid_date"];
 
 const T = (text, extra = {}) => ({ t: "text", text, ...extra });
 const H = (text) => ({ t: "heading", text });
 const B = (text, url) => ({ t: "button", text, url });
 const D = () => ({ t: "details" });
+const R = () => ({ t: "receipt" });
 
 export const BUILTINS = [
   {
@@ -109,6 +116,16 @@ export const BUILTINS = [
       blocks: [H("How are you going, {first_name}?"), T("It's been a little while since your last visit to {clinic}. If anything is niggling, we're here to help."), B("Book a visit", "{booking_url}")],
     },
   },
+  {
+    // Off until a clinic chooses it: many already email receipts from Cliniko itself.
+    id: "receipt", name: "Receipt", on: false, trigger: "paid", timing: { delayMins: 0 },
+    who: { patients: "all", billedTo: "patient", skipPayers: [] }, options: { pdf: true },
+    content: {
+      subject: "Your receipt from {clinic}",
+      preheader: "Receipt {invoice_number} · {amount} paid {paid_date}",
+      blocks: [H("Thanks for your payment"), T("Hi {first_name}, here's your receipt for your records."), R()],
+    },
+  },
 ];
 
 export const BUILTIN_IDS = new Set(BUILTINS.map((m) => m.id));
@@ -117,6 +134,8 @@ const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Num
 const str = (v, max) => String(v ?? "").replace(/\r\n?/g, "\n").slice(0, max);
 // Words an appointment type's name may contain ("telehealth"), lower case.
 const words = (a) => [...new Set((Array.isArray(a) ? a : String(a ?? "").split(",")).map((w) => String(w).trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 10);
+// Who an invoice may be billed to ("ACC", "Southern Cross"), as the clinic typed them.
+const phrases = (a) => { const seen = new Set(); return (Array.isArray(a) ? a : String(a ?? "").split(",")).map((w) => String(w).replace(/\s+/g, " ").trim().slice(0, 60)).filter((w) => w && !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())).slice(0, 20); };
 const ids = (a) => (Array.isArray(a) ? a : []).map(String).filter((x) => /^\d{1,25}$/.test(x)).slice(0, 200);
 
 // A link a clinic typed: http(s), mailto:, tel:, or one of our tags. Anything else is dropped.
@@ -144,6 +163,7 @@ function cleanBlock(b) {
     case "video": return { t: "video", url: cleanUrl(b.url).startsWith("http") ? cleanUrl(b.url) : "", text: str(b.text, 60) || "Watch the video" };
     case "spacer": return { t: "spacer", size: clampInt(b.size, 8, 64, 20) };
     case "details": return b.type ? { t: "details", type: true } : { t: "details" };
+    case "receipt": return { t: "receipt" };
     default: return { t: b.t };
   }
 }
@@ -162,6 +182,7 @@ function cleanTiming(trigger, t = {}) {
       ? { mode: "day", days: clampInt(t.days, 1, 60, 1), hour: clampInt(t.hour, 6, 21, 10) }
       : { mode: "hours", hours: clampInt(t.hours, 1, 72, 3) };
     case "lapsed": return { weeks: clampInt(t.weeks, 1, 104, 8), hour: clampInt(t.hour, 6, 21, 10) };
+    case "paid": return { delayMins: clampInt(t.delayMins, 0, 7 * 24 * 60, 0) };
     default: return {};
   }
 }
@@ -180,16 +201,19 @@ export function normaliseRule(r, fallback) {
     trigger,
     timing: cleanTiming(trigger, r?.timing || (trigger === base.trigger ? base.timing : {})),
     who: {
-      patients: ["all", "new", "returning"].includes(who.patients) ? who.patients : "all",
+      // A receipt is about an invoice, not a first or later visit.
+      patients: trigger !== "paid" && ["all", "new", "returning"].includes(who.patients) ? who.patients : "all",
       types: ids(who.types), typesMode: who.typesMode === "except" ? "except" : "only",
       practitioners: ids(who.practitioners), locations: ids(who.locations),
       skipWords: words(who.skipWords),
       reasons: trigger === "cancelled" ? [...new Set((Array.isArray(who.reasons) ? who.reasons : []).map(String).filter((x) => x in REASONS))] : [],
+      ...(trigger === "paid" ? { billedTo: who.billedTo === "any" ? "any" : "patient", skipPayers: phrases(who.skipPayers) } : {}),
     },
     options: {
       skipIfWelcomed: !!opt.skipIfWelcomed,
       skipIfRebooked: !!opt.skipIfRebooked,
-      marketing: !!opt.marketing,
+      marketing: trigger !== "paid" && !!opt.marketing,
+      ...(trigger === "paid" ? { pdf: opt.pdf !== false } : {}),
     },
     content: {
       subject: str(content.subject, 200) || "A message from {clinic}",
