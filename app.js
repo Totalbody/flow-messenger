@@ -236,7 +236,7 @@ async function messages() {
     ${Object.entries(S.meta.triggers).map(([k, v]) => `<button data-act="new" data-trigger="${k}">${triIcon(k).replace('class="ic"', 'class="ic" style="width:30px;height:30px"')}<span>${esc(v.label)}</span></button>`).join("")}</div></div>`;
   const io = `<button class="ghost" data-act="export" title="Save every message, the branding and the location details as a file">${I.download}Export</button>
     <label class="btn ghost" title="Load messages from a file exported from Flow Messenger">${I.upload}Import<input type="file" accept="application/json,.json" data-import="1" hidden></label>`;
-  page(pageHead("Messages", "The emails Flow Messenger sends by itself, and when. Switch them on and off, or open one to change who gets it and what it says.", io + menu) + banners() + `<div id="imp"></div><div id="ml"></div>`);
+  page(pageHead("Messages", "The emails Flow Messenger sends by itself, and when. Switch them on and off, or open one to change who gets it and what it says.", io + menu) + banners() + `<div id="imp"></div><div class="message-summary"><span><b>${list.filter(m=>m.on).length}</b> active</span><span><b>${list.filter(m=>!m.on).length}</b> inactive</span></div><div id="ml"></div>`);
   drawImport();
   if (!S.dash) api("dashboard", { params: { id: S.cid, days: 30 } }).then((d) => { S.dash = d; drawList(); }).catch(() => {});
   drawList();
@@ -327,7 +327,7 @@ async function editor(id) {
   } else rule = clone(c.settings.messages.find((m) => m.id === id) || {});
   if (!rule.id) { page(pageHead("Message not found") + `<a href="#/messages">Back to messages</a>`); return; }
   S.edit = rule;
-  S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", reasonPick: rule.who.reasons?.length ? "only" : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, view: S.ui.view || "desktop" };
+  S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", reasonPick: rule.who.reasons?.length ? "only" : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, editorTab: "design", view: S.ui.view || "desktop" };
   drawEditor();
   loadLists().then(() => { if (S.edit === rule) { drawEditor(); } });
   loadAssets().catch(() => {});
@@ -335,22 +335,25 @@ async function editor(id) {
 function drawEditor() {
   const r = S.edit, builtin = S.meta.builtins.some((b) => b.id === r.id);
   const focusId = document.activeElement?.id;
+  const tab = S.ui.editorTab || "design";
+  const tabs = [["design","Design"],["audience","Audience"],["timing","Timing"]];
   page(`<div class="top"><div><a href="#/messages" class="small">${I.back.replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} Messages</a><h1 style="margin-top:6px">${esc(r.name || "Message")}</h1><p class="sub">${esc(S.meta.triggers[r.trigger].label)}${builtin ? " · built-in message" : ""}</p></div>
     <div class="acts"><label class="check" style="align-items:center"><span class="sw"><input type="checkbox" data-o="edit" data-k="on"${r.on ? " checked" : ""}><i></i></span>${r.on ? "On" : "Off"}</label></div></div>
     ${banners()}
     <div class="editor"><div>
-      <div class="card">
+      <div class="editor-tabs" role="group" aria-label="Message configuration">${tabs.map(([key,label]) => `<button class="${tab === key ? "on" : ""}" aria-pressed="${tab === key}" data-act="editortab" data-v="${key}">${label}</button>`).join("")}</div>
+      <div class="card" ${tab === "design" ? "hidden" : ""}>
         <div class="sec"><label class="f"><span>Name <em>only you see this</em></span><input id="e-name" data-o="edit" data-k="name" value="${esc(r.name)}" maxlength="80"></label></div>
-        <div class="sec"><h3><span class="n">1</span>When it sends</h3>${whenFields(r)}</div>
-        <div class="sec"><h3><span class="n">2</span>Who gets it</h3>${whoFields(r)}</div>
-        ${optionFields(r)}
+        <div class="sec" ${tab !== "timing" ? "hidden" : ""}><h3>When it sends</h3>${whenFields(r)}</div>
+        <div class="sec" ${tab !== "audience" ? "hidden" : ""}><h3>Who gets it</h3>${whoFields(r)}</div>
+        <div ${tab !== "audience" ? "hidden" : ""}>${optionFields(r)}</div>
       </div>
-      <div class="card">
-        <div class="sec"><h3><span class="n">3</span>Subject line</h3>
+      <div class="card" ${tab !== "design" ? "hidden" : ""}>
+        <div class="sec"><h3>Subject line</h3>
           <div class="stack"><label class="f"><span>Subject</span><input id="e-subject" data-o="edit" data-k="content.subject" value="${esc(r.content.subject)}" maxlength="200"></label>
           <label class="f"><span>Preview text <em>shows after the subject in most inboxes</em></span><input id="e-pre" data-o="edit" data-k="content.preheader" value="${esc(r.content.preheader)}" maxlength="200"></label>
           ${tagRow()}</div></div>
-        <div class="sec"><h3><span class="n">4</span>What it says</h3><div class="blocks">${r.content.blocks.map(blockCard).join("") || `<p class="muted">No content yet — add a heading and some text below.</p>`}</div>
+        <div class="sec"><h3>Email content</h3><div class="blocks">${r.content.blocks.map(blockCard).join("") || `<p class="muted">No content yet — add a heading and some text below.</p>`}</div>
           <div class="addblk">${[["heading", "Heading"], ["text", "Text"], ["button", "Button"], ["image", "Picture"], ["video", "Video"], ["details", "Appointment details"], ...(r.trigger === "paid" ? [["receipt", "Receipt"]] : []), ["divider", "Line"], ["spacer", "Space"]].map(([t, l]) => `<button data-act="addblock" data-type="${t}">${I[t]}${l}</button>`).join("")}</div></div>
       </div>
       <div class="savebar"><button data-act="save">${I.check}Save</button><button class="ghost" data-act="testsend">${I.send}Send me a test</button>
@@ -497,6 +500,13 @@ function schedulePreview(ms = 450) {
 }
 
 /* ---------- branding ---------- */
+const EMAIL_THEMES = [
+  ["Essential","Light header, clean details","light","rounded","rounded","left"],
+  ["Modern","Bold branded header","solid","rounded","rounded","left"],
+  ["Wellness","Soft, centred styling","plain","pill","rounded","center"],
+  ["Clinical","Minimal and square","plain","square","square","left"],
+  ["Signature","Branded banner, centred logo","banner","rounded","rounded","center"],
+];
 const PRESETS = [["Sage", "#3a6e5b", "#f3f6f2"], ["Ocean", "#1d6fe6", "#eef3fb"], ["Teal", "#0f8a96", "#eef7f8"], ["Navy", "#1f3157", "#f1f3f7"], ["Plum", "#6b3f7a", "#f6f1f7"], ["Coral", "#c2543a", "#fbf2ef"], ["Forest", "#245c3c", "#eff4f0"], ["Charcoal", "#2f3a40", "#f2f3f4"], ["Gold", "#8a6a12", "#f8f4e8"], ["Berry", "#a3214f", "#faf0f3"]];
 function branding() {
   const c = clinic();
@@ -512,7 +522,7 @@ function drawBranding() {
   const pvSel = `<select data-o="ui" data-k="ui.pvMsg" data-rr="1" style="width:auto;max-width:200px">${c.settings.messages.map((m) => opt(m.id, m.name, S.ui.pvMsg)).join("")}</select>`;
   useFonts([b.headingFont, b.bodyFont]);
   page(pageHead("Branding", "How every email from this clinic looks. Changes show on the right straight away.") + banners() + `<div class="editor"><div>
-    <div class="card"><div class="sec"><h3>Logo</h3>
+    <div class="card"><div class="sec"><h3>Email themes</h3><p class="hint">Choose a starting layout. Your logo, colours and wording stay the same.</p><div class="theme-grid">${EMAIL_THEMES.map(([name,desc,header],i)=>`<button class="theme-choice" data-act="emailtheme" data-v="${i}"><span class="theme-sample ${header}"><i></i><i></i><i></i></span><strong>${name}</strong><small>${desc}</small></button>`).join("")}</div></div><div class="sec"><h3>Logo</h3>
       <div class="logoarea"><div class="lg">${b.logo ? `<img src="${esc(imgUrl(b.logo))}" alt="Logo">` : "No logo yet"}</div>
         <div class="stack" style="gap:8px"><div class="inline"><label class="btn">${I.upload}${b.logo ? "Change logo" : "Upload logo"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="logo" hidden></label>${b.logo ? `<button class="quiet" data-act="nologo">Remove</button>` : ""}</div>
         <span class="hint">PNG with a see-through background looks best. It's resized for you.</span></div></div>
@@ -784,6 +794,7 @@ document.addEventListener("submit", async (e) => {
 });
 
 const ACT = {
+  editortab(el) { S.ui.editorTab = el.dataset.v; drawEditor(); },
   export: () => exportFile(),
   doimport: (el) => { el.disabled = true; doImport().catch(fail).finally(() => { el.disabled = false; }); },
   cancelimport: () => { S.imp = null; drawImport(); },
@@ -858,6 +869,7 @@ const ACT = {
     const list = clinic().settings.messages.filter((m) => m.id !== S.edit.id);
     try { const d = await post("settings", { settings: { messages: list } }); refreshClinic(d.clinic); S.dirty = false; toast("Deleted"); location.hash = "#/messages"; } catch (er) { fail(er); }
   },
+  emailtheme(el) { const theme = EMAIL_THEMES[Number(el.dataset.v)]; if (!theme) return; const [, , header, buttonShape, corners, logoAlign] = theme; Object.assign(S.brand,{header,buttonShape,corners,logoAlign}); dirty(); drawBranding(); },
   preset(el) { S.brand.colour = el.dataset.c; S.brand.background = el.dataset.bg; S.brand.buttonColour = ""; dirty(); drawBranding(); },
   nologo() { S.brand.logo = ""; dirty(); drawBranding(); },
   async savebrand(el) {
