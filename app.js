@@ -302,7 +302,7 @@ function drawImport() {
 async function doImport() {
   const x = S.imp, f = x.f, cur = clinic().settings, out = {};
   if (x.use.messages) out.messages = f.messages;
-  if (x.use.brand && f.brand) out.brand = { ...cur.brand, ...f.brand, logo: cur.brand.logo || f.brand.logo || "" };
+  if (x.use.brand && f.brand) out.brand = { ...cur.brand, ...f.brand, logo: cur.brand.logo || f.brand.logo || "", logoDark: cur.brand.logoDark || f.brand.logoDark || "" };
   if (x.use.places) {
     const merge = (a = {}, b = {}) => { const o = { ...a }; for (const [id, v] of Object.entries(b)) o[id] = { ...(a[id] || {}), ...v }; return o; };
     out.locations = merge(cur.locations, f.locations); out.practitioners = merge(cur.practitioners, f.practitioners);
@@ -522,10 +522,9 @@ function drawBranding() {
   const pvSel = `<select data-o="ui" data-k="ui.pvMsg" data-rr="1" aria-label="Message to preview">${c.settings.messages.map((m) => opt(m.id, m.name, S.ui.pvMsg)).join("")}</select>`;
   useFonts([b.headingFont, b.bodyFont]);
   page(pageHead("Branding", "How every email from this clinic looks. Changes show on the right straight away.") + banners() + `<div class="editor"><div>
-    <div class="card"><div class="sec"><h3>Email themes</h3><p class="hint">Choose a layout to start with. You can fine-tune the colours, logo and fonts below.</p><div class="theme-grid">${EMAIL_THEMES.map(([name,desc,header],i)=>`<button class="theme-choice" data-act="emailtheme" data-v="${i}"><span class="theme-sample ${header}"><i></i><i></i><i></i></span><strong>${name}</strong><small>${desc}</small></button>`).join("")}</div></div><div class="sec"><h3>Logo</h3>
-      <div class="logoarea"><div class="lg">${b.logo ? `<img src="${esc(imgUrl(b.logo))}" alt="Logo">` : "No logo yet"}</div>
-        <div class="stack" style="gap:8px"><div class="inline"><label class="btn">${I.upload}${b.logo ? "Change logo" : "Upload logo"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="logo" hidden></label>${b.logo ? `<button class="quiet" data-act="nologo">Remove</button>` : ""}</div>
-        <span class="hint">PNG with a see-through background looks best. It's resized for you.</span></div></div>
+    <div class="card"><div class="sec"><h3>Email themes</h3><p class="hint">Choose a layout to start with. You can fine-tune the colours, logo and fonts below.</p><div class="theme-grid">${EMAIL_THEMES.map(([name,desc,header],i)=>`<button class="theme-choice" data-act="emailtheme" data-v="${i}"><span class="theme-sample ${header}"><i></i><i></i><i></i></span><strong>${name}</strong><small>${desc}</small></button>`).join("")}</div></div><div class="sec"><h3>Clinic logos</h3><p class="hint">Upload a logo for light backgrounds and optionally a white or reversed version for dark backgrounds. The email selects the appropriate logo automatically.</p>
+      <div class="dual-logos">${[["logo","Light backgrounds","For white or pale headers"],["logoDark","Dark backgrounds","For dark or bold coloured headers"]].map(([key,title,desc])=>`<div class="logo-card"><h4>${title}</h4><p class="hint">${desc}</p><div class="logo-preview ${key==="logoDark"?"logo-preview-dark":""}">${b[key]?`<img src="${esc(imgUrl(b[key]))}" alt="${title} logo">`:"No logo uploaded"}</div><div class="inline"><label class="btn ghost">${I.upload}${b[key]?"Change":"Upload"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="${key}" hidden></label>${b[key]?`<button class="quiet" data-act="nologo" data-key="${key}">Remove</button>`:""}</div></div>`).join("")}</div>
+      <p class="hint" style="margin-top:12px">Transparent PNGs work best. If only one logo is uploaded, it will appear on a contrasting background when needed.</p>
       <div class="logo-options" style="margin-top:18px"><div class="f"><span>Size</span>${seg("logoSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]], b.logoSize, "brand", true)}</div>
         <div class="f"><span>Position</span>${seg("logoAlign", [["left", "Left"], ["center", "Centre"]], b.logoAlign, "brand", true)}</div>
         <label class="check logo-name-option"><input type="checkbox" data-o="brand" data-k="showName"${b.showName ? " checked" : ""}>Show the clinic name beside it</label></div>
@@ -542,7 +541,7 @@ function drawBranding() {
       <label class="f"><span>Text</span>${fontSel("bodyFont")}<span class="fontsample" style="font-family:${esc(F[b.bodyFont]?.stack)};font-size:15px">Just a reminder about your appointment on Tuesday.</span></label></div>
       <p class="hint" style="margin-top:8px">Web fonts show in Apple Mail and most phones; Gmail and Outlook use a close standard font instead.</p></div>
 
-    <div class="sec"><h3>Shape</h3><div class="grid2"><div class="f"><span>Buttons</span>${seg("buttonShape", [["rounded", "Rounded"], ["pill", "Pill"], ["square", "Square"]], b.buttonShape, "brand", true)}</div>
+    <div class="sec"><h3>Email spacing</h3><p class="hint">Choose how much room to leave between email sections. Spacious is the default.</p><div style="margin-top:12px">${seg("spacing", [["compact","Compact"],["comfortable","Comfortable"],["spacious","Spacious"]], b.spacing || "spacious", "brand", true)}</div></div><div class="sec"><h3>Shape</h3><div class="grid2"><div class="f"><span>Buttons</span>${seg("buttonShape", [["rounded", "Rounded"], ["pill", "Pill"], ["square", "Square"]], b.buttonShape, "brand", true)}</div>
       <div class="f"><span>Corners</span>${seg("corners", [["rounded", "Rounded"], ["square", "Square"]], b.corners, "brand", true)}</div></div></div></div>
 
     <div class="card"><h2>Contact details and links</h2><div class="grid2">
@@ -768,10 +767,10 @@ document.addEventListener("change", async (e) => {
     const [kind, idx] = el.dataset.up.split(":");
     try {
       toast("Uploading…");
-      const dataUrl = await prepImage(file, kind === "logo" ? 720 : 1200, kind === "logo" ? 300 : 1600);
+      const dataUrl = await prepImage(file, ["logo","logoDark"].includes(kind) ? 720 : 1200, ["logo","logoDark"].includes(kind) ? 300 : 1600);
       const up = await post("upload", { dataUrl, name: file.name });
       S.assets = null; loadAssets().catch(() => {});
-      if (kind === "logo") { S.brand.logo = up.ref; dirty(); drawBranding(); }
+      if (["logo","logoDark"].includes(kind)) { S.brand[kind] = up.ref; dirty(); drawBranding(); }
       else { S.edit.content.blocks[Number(idx)].src = up.ref; S.ui.pick = null; dirty(); drawEditor(); }
       toast("Picture added");
     } catch (er) { fail(er); }
@@ -871,7 +870,7 @@ const ACT = {
   },
   emailtheme(el) { const theme = EMAIL_THEMES[Number(el.dataset.v)]; if (!theme) return; const [, , header, buttonShape, corners, logoAlign] = theme; Object.assign(S.brand,{header,buttonShape,corners,logoAlign}); dirty(); drawBranding(); },
   preset(el) { S.brand.colour = el.dataset.c; S.brand.background = el.dataset.bg; S.brand.buttonColour = ""; dirty(); drawBranding(); },
-  nologo() { S.brand.logo = ""; dirty(); drawBranding(); },
+  nologo(el) { const key = el.dataset.key === "logoDark" ? "logoDark" : "logo"; S.brand[key] = ""; dirty(); drawBranding(); },
   async savebrand(el) {
     el.disabled = true;
     try { const d = await post("settings", { settings: { brand: S.brand } }); refreshClinic(d.clinic); S.brand = clone(clinic().settings.brand); S.dirty = false; toast("Branding saved"); drawBranding(); }
