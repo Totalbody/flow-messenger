@@ -16,6 +16,8 @@ export const BRAND = {
   headingFont: "georgia",
   bodyFont: "arial",
   logo: "",                // an uploaded image ("<id>.<hash>") or an https address
+  logoDark: "",           // optional logo for dark headers
+  spacing: "spacious",   // compact | comfortable | spacious
   logoSize: "m",           // s | m | l
   logoAlign: "left",       // left | center
   showName: true,          // the clinic name beside the logo
@@ -57,6 +59,8 @@ export function normaliseBrand(b = {}) {
     headingFont: fontKey(b.headingFont || b.font, BRAND.headingFont),
     bodyFont: fontKey(b.bodyFont, BRAND.bodyFont),
     logo: cleanImage(b.logo),
+    logoDark: cleanImage(b.logoDark),
+    spacing: pick(b.spacing, ["compact", "comfortable", "spacious"], BRAND.spacing),
     logoSize: pick(b.logoSize, ["s", "m", "l"], "m"),
     logoAlign: pick(b.logoAlign, ["left", "center"], "left"),
     showName: b.showName !== false,
