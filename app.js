@@ -475,7 +475,7 @@ function assetPicker(i, cur) {
 }
 function previewPane(selectFor) {
   return `<aside class="preview ${S.ui.view === "phone" ? "phone" : ""}" id="pv">
-    <div class="ch"><h2>Preview</h2>${selectFor || ""}${seg("ui.view", [["desktop", "Computer"], ["phone", "Phone"]], S.ui.view || "desktop", "ui", true)}</div>
+    <div class="preview-head"><h2>Email preview</h2><div class="preview-controls">${selectFor || ""}${seg("ui.view", [["desktop", "Computer"], ["phone", "Phone"]], S.ui.view || "desktop", "ui", true)}</div></div>
     <div class="pv"><div class="meta"><b id="pv-subject">…</b><span id="pv-pre"></span></div><div class="frame"><iframe id="pv-frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" title="Email preview"></iframe></div></div>
     <p class="hint">Shown with a made-up patient (Sam Taylor) so you can see the details filled in.</p></aside>`;
 }
@@ -516,23 +516,23 @@ function branding() {
 }
 function drawBranding() {
   const b = S.brand, c = clinic(), F = S.meta.fonts;
-  const col = (k, label, hint = "") => `<label class="f"><span>${label}${hint ? ` <em>${hint}</em>` : ""}</span><div class="colour"><input type="color" data-o="brand" data-k="${k}" value="${esc(b[k] || b.colour)}"><input type="text" data-o="brand" data-k="${k}" value="${esc(b[k])}" maxlength="7" placeholder="${k === "buttonColour" ? "same as main" : ""}"></div></label>`;
+  const col = (k, label, hint = "") => `<label class="f"><span>${label}${hint ? ` <em>${hint}</em>` : ""}</span><div class="colour"><input type="color" aria-label="${label} colour picker" data-o="brand" data-k="${k}" value="${esc(b[k] || b.colour)}"><input type="text" aria-label="${label} hex colour" data-o="brand" data-k="${k}" value="${esc(b[k])}" maxlength="7" placeholder="${k === "buttonColour" ? "same as main" : ""}"></div></label>`;
   const fontSel = (k) => `<select data-o="brand" data-k="${k}" data-rr="1">${Object.entries(F).map(([v, f]) => opt(v, f.label, b[k])).join("")}</select>`;
   const mini = { solid: `<i style="top:0;left:0;right:0;height:16px;border-radius:0;background:${b.colour}"></i><i style="top:22px;height:30px"></i>`, light: `<i style="top:0;left:0;right:0;height:16px;border-radius:0;border-bottom:3px solid ${b.colour}"></i><i style="top:22px;height:30px"></i>`, banner: `<i style="top:0;left:0;right:0;height:30px;border-radius:0;background:${b.colour}"></i><i style="top:16px;height:36px;box-shadow:0 1px 3px rgba(0,0,0,.1)"></i>`, plain: `<i style="top:8px;height:44px"></i>` };
-  const pvSel = `<select data-o="ui" data-k="ui.pvMsg" data-rr="1" style="width:auto;max-width:200px">${c.settings.messages.map((m) => opt(m.id, m.name, S.ui.pvMsg)).join("")}</select>`;
+  const pvSel = `<select data-o="ui" data-k="ui.pvMsg" data-rr="1" aria-label="Message to preview">${c.settings.messages.map((m) => opt(m.id, m.name, S.ui.pvMsg)).join("")}</select>`;
   useFonts([b.headingFont, b.bodyFont]);
   page(pageHead("Branding", "How every email from this clinic looks. Changes show on the right straight away.") + banners() + `<div class="editor"><div>
-    <div class="card"><div class="sec"><h3>Email themes</h3><p class="hint">Choose a starting layout. Your logo, colours and wording stay the same.</p><div class="theme-grid">${EMAIL_THEMES.map(([name,desc,header],i)=>`<button class="theme-choice" data-act="emailtheme" data-v="${i}"><span class="theme-sample ${header}"><i></i><i></i><i></i></span><strong>${name}</strong><small>${desc}</small></button>`).join("")}</div></div><div class="sec"><h3>Logo</h3>
+    <div class="card"><div class="sec"><h3>Email themes</h3><p class="hint">Choose a layout to start with. You can fine-tune the colours, logo and fonts below.</p><div class="theme-grid">${EMAIL_THEMES.map(([name,desc,header],i)=>`<button class="theme-choice" data-act="emailtheme" data-v="${i}"><span class="theme-sample ${header}"><i></i><i></i><i></i></span><strong>${name}</strong><small>${desc}</small></button>`).join("")}</div></div><div class="sec"><h3>Logo</h3>
       <div class="logoarea"><div class="lg">${b.logo ? `<img src="${esc(imgUrl(b.logo))}" alt="Logo">` : "No logo yet"}</div>
         <div class="stack" style="gap:8px"><div class="inline"><label class="btn">${I.upload}${b.logo ? "Change logo" : "Upload logo"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="logo" hidden></label>${b.logo ? `<button class="quiet" data-act="nologo">Remove</button>` : ""}</div>
         <span class="hint">PNG with a see-through background looks best. It's resized for you.</span></div></div>
-      <div class="grid3" style="margin-top:14px"><div class="f"><span>Size</span>${seg("logoSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]], b.logoSize, "brand", true)}</div>
+      <div class="logo-options" style="margin-top:18px"><div class="f"><span>Size</span>${seg("logoSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]], b.logoSize, "brand", true)}</div>
         <div class="f"><span>Position</span>${seg("logoAlign", [["left", "Left"], ["center", "Centre"]], b.logoAlign, "brand", true)}</div>
-        <label class="check" style="align-self:end"><input type="checkbox" data-o="brand" data-k="showName"${b.showName ? " checked" : ""}>Show the clinic name beside it</label></div>
+        <label class="check logo-name-option"><input type="checkbox" data-o="brand" data-k="showName"${b.showName ? " checked" : ""}>Show the clinic name beside it</label></div>
       <label class="f" style="margin-top:14px"><span>Clinic name in emails <em>blank = ${esc(c.name)}</em></span><input data-o="brand" data-k="displayName" value="${esc(b.displayName)}" maxlength="120"></label></div>
 
     <div class="sec"><h3>Colours</h3>
-      <div class="f"><span>Quick start</span><div class="swatches">${PRESETS.map(([n, m, bg]) => `<button data-act="preset" data-c="${m}" data-bg="${bg}" title="${n}"><span style="background:${m}"></span><span style="background:${bg}"></span></button>`).join("")}</div></div>
+      <div class="f"><span>Colour palettes</span><div class="swatches">${PRESETS.map(([n, m, bg]) => `<button type="button" class="palette-choice" data-act="preset" data-c="${m}" data-bg="${bg}" title="${n}" aria-label="${n} colour palette" aria-pressed="${b.colour === m && b.background === bg}" style="--sw-main:${m};--sw-bg:${bg}"><span class="palette-chip" aria-hidden="true"></span><span class="palette-name">${n}</span></button>`).join("")}</div></div>
       <div class="grid2" style="margin-top:14px">${col("colour", "Main colour", "header and links")}${col("buttonColour", "Buttons", "blank = main colour")}${col("background", "Around the email")}${col("card", "Email background")}${col("heading", "Headings")}${col("text", "Text")}</div></div>
 
     <div class="sec"><h3>Header style</h3><div class="tiles">${[["solid", "Solid"], ["light", "Light"], ["banner", "Banner"], ["plain", "Plain"]].map(([v, l]) => `<button data-act="set" data-o="brand" data-k="header" data-v="${v}" class="${b.header === v ? "on" : ""}"><span class="mini">${mini[v]}</span>${l}</button>`).join("")}</div></div>
@@ -575,8 +575,8 @@ async function activity() {
   const want = sessionStorage.getItem("fm_status"); if (want != null) { S.act.status = want; sessionStorage.removeItem("fm_status"); }
   page(pageHead("Activity", "Every email: sent, scheduled, opened, clicked — and why any weren't sent.") + `<div class="card">
     <div class="filters"><div class="chips">${STATUS.map(([v, l]) => `<button data-act="status" data-v="${v}" class="${S.act.status === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
-    <div class="filters"><input type="search" id="actq" placeholder="Search a patient, email or subject" value="${esc(S.act.q)}">
-      <select id="actkind"><option value="">Every message</option>${c.settings.messages.map((m) => opt(m.id, m.name, S.act.kind)).join("")}</select>
+    <div class="filters"><input type="search" id="actq" aria-label="Search activity" placeholder="Search patient, email or subject" value="${esc(S.act.q)}">
+      <select id="actkind" aria-label="Filter by message"><option value="">Every message</option>${c.settings.messages.map((m) => opt(m.id, m.name, S.act.kind)).join("")}</select>
       <button class="ghost" data-act="actrefresh">${I.refresh}Refresh</button></div>
     <div id="actbody"><p class="empty">Loading…</p></div></div>`);
   loadActivity(false);
@@ -618,7 +618,7 @@ function drawSettings() {
   const check = (ok, title, detail) => `<div>${ok ? I.check.replace("<svg", '<svg style="color:var(--accent)"') : I.alert.replace("<svg", '<svg style="color:var(--warn)"')}<span><b>${title}</b><br><span class="muted small">${detail}</span></span></div>`;
   page(pageHead("Settings", `Sending and set-up for ${esc(clinic().name)}`) + `<div class="cols"><div>
     <div class="card"><h2>Sending</h2><div class="stack">
-      <div class="f"><span>Who emails go to</span>${seg("mode", [["test", "Test mode — only to me"], ["live", "Live — to patients"]], s.mode, "set", true)}
+      <div class="f"><span>Who receives emails</span>${seg("mode", [["test", "Test mode"], ["live", "Live to patients"]], s.mode, "set", true)}
         <span class="hint">${s.mode === "live" ? "Emails go to patients' own addresses from Cliniko." : "Every email goes to the test address below, marked [Test], so you can see exactly what patients would get."}</span></div>
       <label class="f"><span>Test address</span><input type="email" data-o="set" data-k="testEmail" value="${esc(s.testEmail)}" placeholder="you@yourclinic.co.nz"></label>
       <div class="grid2"><label class="f"><span>From name <em>blank = clinic name</em></span><input data-o="set" data-k="sender.fromName" value="${esc(s.sender.fromName)}" maxlength="80"></label>
