@@ -104,27 +104,32 @@ export function renderEmail(rule, data, brand, opt = {}) {
   const hf = fontStack(brand.headingFont), bf = fontStack(brand.bodyFont);
   const r = brand.corners === "square" ? 0 : 12, br = { rounded: 9, pill: 999, square: 0 }[brand.buttonShape] ?? 9;
   const name = esc(vals.clinic);
-  const W = 544;
+  const space = ({compact: {pad:24,gap:14,detail:16,row:9}, comfortable:{pad:30,gap:20,detail:22,row:12}, spacious:{pad:36,gap:26,detail:26,row:16}})[brand.spacing] || {pad:36,gap:26,detail:26,row:16};
+  const W = 600 - 2 * space.pad;
 
   const subject = fillPlain(rule.content.subject, vals).replace(/[\r\n]+/g, " ").trim();
   const preheader = fillPlain(rule.content.preheader, vals);
 
   // Header: logo (or an initial tile) and the clinic name.
   const lh = { s: 32, m: 44, l: 64 }[brand.logoSize] || 44;
-  const logo = img(brand.logo);
-  const mark = (onDark) => {
-    const fg = onDark ? onColour(c) : deep;
-    const first = logo
-      ? `<img src="${esc(logo)}" alt="${name}" height="${lh}" style="display:block;height:${lh}px;width:auto;max-width:260px;border:0">`
+  const logo = img(brand.logo), darkLogo = img(brand.logoDark);
+  const mark = (headerBg) => {
+    const onDark = lum(headerBg) < 0.4;
+    const fg = onDark ? "#ffffff" : (lum(deep) < 0.4 ? deep : "#16231e");
+    const selected = onDark ? (darkLogo || logo) : (logo || darkLogo);
+    const fallbackBg = onDark && !darkLogo && logo ? "#ffffff" : !onDark && !logo && darkLogo ? "#193d33" : "";
+    const imageTag = `<img src="${esc(selected)}" alt="${name}" height="${lh}" style="display:block;height:${lh}px;width:auto;max-width:220px;border:0">`;
+    const first = selected
+      ? (fallbackBg ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${fallbackBg}" style="background:${fallbackBg};padding:8px 12px;border-radius:6px">${imageTag}</td></tr></table>` : imageTag)
       : `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="width:${Math.round(lh * 0.8)}px;height:${Math.round(lh * 0.8)}px;border-radius:9px;background:${onDark ? fg : c};color:${onDark ? c : "#ffffff"};font:700 ${Math.round(lh * 0.42)}px ${hf};text-align:center">${esc((vals.clinic || "C").trim()[0] || "C")}</td></tr></table>`;
-    const words = brand.showName !== false || !logo ? `<td style="padding-left:12px;font:700 18px ${hf};color:${fg}">${name}</td>` : "";
+    const words = brand.showName !== false || !selected ? `<td style="padding-left:12px;font:700 18px ${hf};color:${fg}">${name}</td>` : "";
     return `<table role="presentation" cellpadding="0" cellspacing="0" align="${brand.logoAlign === "center" ? "center" : "left"}"><tr><td>${first}</td>${words}</tr></table>`;
   };
   const header = {
-    light: `<tr><td style="background:${card};padding:22px 28px;border-bottom:3px solid ${c};border-radius:${r}px ${r}px 0 0">${mark(false)}</td></tr>`,
-    banner: `<tr><td style="background:${c};background-image:linear-gradient(135deg,${c},${deep});padding:26px 28px 74px;border-radius:${r}px ${r}px 0 0">${mark(true)}</td></tr>`,
-    plain: `<tr><td style="padding:26px 28px 16px">${mark(false)}</td></tr>`,
-    solid: `<tr><td style="background:${c};padding:22px 28px;border-radius:${r}px ${r}px 0 0">${mark(true)}</td></tr>`,
+    light: `<tr><td style="background:${card};padding:22px 28px;border-bottom:3px solid ${c};border-radius:${r}px ${r}px 0 0">${mark(card)}</td></tr>`,
+    banner: `<tr><td style="background:${c};background-image:linear-gradient(135deg,${c},${deep});padding:26px 28px 74px;border-radius:${r}px ${r}px 0 0">${mark(c)}</td></tr>`,
+    plain: `<tr><td style="padding:26px 28px 16px">${mark(bg)}</td></tr>`,
+    solid: `<tr><td style="background:${c};padding:22px 28px;border-radius:${r}px ${r}px 0 0">${mark(c)}</td></tr>`,
   }[brand.header] || "";
   const cardStyle = brand.header === "banner" ? `margin-top:-50px;border-radius:${r}px` : brand.header === "plain" ? `border-radius:${r}px` : `border-radius:0 0 ${r}px ${r}px`;
   const pad = brand.header === "banner" ? "0 16px" : brand.header === "plain" ? "0" : "0";
@@ -135,15 +140,20 @@ export function renderEmail(rule, data, brand, opt = {}) {
     const rows = detailRows(vals, data, b);
     if (!rows.length) return "";
     const map = (addr) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
-    const cell = (k, v) => esc(v) + (k === "Where" ? `<br><a href="${esc(link(map(v)))}" style="color:${c};font-size:13px">Get directions</a>` : "");
-    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px">${vals.when ? `<tr><td colspan="2" style="padding:18px 16px 10px;font:700 12px ${bf};letter-spacing:.07em;color:${deep}">YOUR APPOINTMENT<br><span style="font:700 21px/1.4 ${hf};letter-spacing:0;color:${head}">${esc(vals.date || vals.when)}</span>${vals.time ? `<br><span style="font:600 18px/1.4 ${bf};letter-spacing:0">${esc(vals.time)}</span>` : ""}</td></tr>` : ""}${rows.filter(([k]) => k !== "When" || !vals.when).map(([k, v]) => `<tr><td style="padding:8px 16px;font:600 13px ${bf};color:${deep};width:76px;vertical-align:top">${k}</td><td style="padding:8px 16px;font:15px/1.55 ${bf};color:${ink}">${cell(k, v)}</td></tr>`).join("")}</table>`;
+    const ruleLine = shade(c, 0.78);
+    const date = vals.date || vals.when;
+    const group = (label, content, border = false) => `<tr><td style="padding:${space.row}px 0;${border ? "border-top:1px solid " + ruleLine + ";" : ""}font:16px/1.6 ${bf};color:${ink}"><div style="font:700 12px/1.5 ${bf};color:${deep};margin-bottom:5px">${label}</div>${content}</td></tr>`;
+    const who = [vals.practitioner, b.type ? vals.appointment_type : ""].filter(Boolean);
+    const location = vals.location ? group("CLINIC LOCATION", `${esc(vals.location)}<br><a href="${esc(link(map(vals.location)))}" style="display:inline-block;margin-top:6px;color:${deep};font:600 14px/1.5 ${bf};text-decoration:underline">Get directions</a>`, !who.length) : "";
+    const access = [data.parking ? group("PARKING", esc(data.parking), true) : "", data.access ? group("GETTING HERE", esc(data.access), !data.parking) : ""].join("");
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border:1px solid ${ruleLine};border-radius:${Math.min(r,12)}px;margin:8px 0 ${space.gap}px"><tr><td style="padding:${space.detail}px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:700 12px/1.5 ${bf};letter-spacing:.07em;color:${deep};padding-bottom:${space.row}px">YOUR APPOINTMENT</td></tr>${date ? `<tr><td style="font:700 23px/1.4 ${hf};color:${head};padding-bottom:8px">${esc(date)}</td></tr>` : ""}${vals.time ? `<tr><td style="font:700 28px/1.35 ${bf};color:${deep};padding-bottom:${space.row + 6}px">${esc(vals.time.replace(/(am|pm)$/," $1"))}</td></tr>` : ""}${who.length ? group("YOUR PRACTITIONER", who.map(esc).join("<br>"), true) : ""}${location}${access}</table></td></tr></table>`;
   };
   // The receipt: number and date, each line, tax and total, who and what it was for.
   const receipt = () => {
     const L = receiptLines(data.receipt, vals, brand);
     if (!L) return "";
     const rc = data.receipt, line = shade(ink, 0.82), cell = `font:14px/1.45 ${bf};color:${ink}`;
-    const items = L.items.map(([k, v]) => `<tr><td style="padding:9px 0;border-bottom:1px solid ${line};${cell}">${esc(k)}</td><td align="right" style="padding:9px 0 9px 14px;border-bottom:1px solid ${line};${cell};white-space:nowrap">${esc(v)}</td></tr>`).join("");
+    const items = L.items.map(([k, v]) => `<tr><td style="padding:${space.row}px 0;border-bottom:1px solid ${line};${cell}">${esc(k)}</td><td align="right" style="padding:${space.row}px 0 ${space.row}px 14px;border-bottom:1px solid ${line};${cell};white-space:nowrap">${esc(v)}</td></tr>`).join("");
     const sums = L.sums.map(([k, v], i, all) => {
       const last = i === all.length - 1;
       const st = last ? `font:700 16px ${bf};color:${head};padding-top:10px` : `font:13px ${bf};color:${muted};padding-top:8px`;
@@ -151,23 +161,23 @@ export function renderEmail(rule, data, brand, opt = {}) {
     }).join("");
     const facts = L.facts.map(([k, v]) => `<b style="color:${deep};font-weight:600;white-space:nowrap">${esc(k)}</b> ${esc(v)}`).join(" &nbsp;&middot;&nbsp; ");
     const pdf = rule.options?.pdf ? `<p style="margin:12px 0 0;font:13px ${bf};color:${muted}">A PDF copy is attached.</p>` : "";
-    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px"><tr><td style="padding:18px 20px">
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:8px 0 ${space.gap}px"><tr><td style="padding:${space.detail}px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:700 13px ${bf};color:${deep};letter-spacing:.06em;text-transform:uppercase">Receipt ${esc(rc.number ? "#" + rc.number : "")}</td><td align="right" style="font:13px ${bf};color:${muted}">${vals.paid_date ? "Paid " + esc(vals.paid_date) : ""}</td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px"><tr><td style="padding:12px 0;font:700 12px ${bf};letter-spacing:.06em;color:${deep}">TOTAL PAID<br><span style="font:700 28px ${hf};letter-spacing:0;color:${head}">${esc(vals.amount)}</span></td></tr></table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px">${items}${sums}</table>
 ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}</p>` : ""}
 <p style="margin:8px 0 0;font:12px/1.5 ${bf};color:${muted}">${L.from.map(esc).join(" &middot; ")}</p>${pdf}
 </td></tr></table>`;
   };
-  const button = (text, url, align) => `<table role="presentation" cellpadding="0" cellspacing="0" align="${align === "center" ? "center" : "left"}" style="margin:8px 0 18px"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:14px 26px;font:600 15px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table>`;
+  const button = (text, url, align) => `<table role="presentation" cellpadding="0" cellspacing="0" align="${align === "center" ? "center" : "left"}" style="margin:8px 0 ${space.gap}px"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:16px 26px;font:600 16px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table>`;
   const blocks = rule.content.blocks.map((b) => {
     const al = b.align === "center" ? "center" : "left";
     switch (b.t) {
       case "heading": {
         const big = firstHeading; firstHeading = false;
-        return `<h${big ? 1 : 2} style="margin:${big ? "0 0 14px" : "10px 0 10px"};font:700 ${big ? 28 : 20}px/1.25 ${hf};color:${head};text-align:${al}">${inline(b.text, vals, link, c)}</h${big ? 1 : 2}>`;
+        return `<h${big ? 1 : 2} style="margin:${big ? `0 0 ${space.gap}px` : `12px 0 ${Math.round(space.gap * .7)}px`};font:700 ${big ? 28 : 20}px/1.25 ${hf};color:${head};text-align:${al}">${inline(b.text, vals, link, c)}</h${big ? 1 : 2}>`;
       }
       case "text":
-        return String(b.text || "").split(/\n{2,}/).filter((p) => p.trim()).map((p) => `<p style="margin:0 0 14px;font:16px/1.65 ${bf};color:${ink};text-align:${al}">${inline(p.trim(), vals, link, c)}</p>`).join("");
+        return String(b.text || "").split(/\n{2,}/).filter((p) => p.trim()).map((p) => `<p style="margin:0 0 ${space.gap}px;font:16px/1.7 ${bf};color:${ink};text-align:${al}">${inline(p.trim(), vals, link, c)}</p>`).join("");
       case "button": {
         const u = cleanUrl(fillPlain(b.url, vals));
         return u ? button(esc(fillPlain(b.text, vals)), u, al) : "";
@@ -194,7 +204,7 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
     }
   }).join("\n");
 
-  const contact = [brand.showName !== false || !logo ? `<b style="color:${ink}">${name}</b>` : "", esc(brand.address), esc(vals.phone),
+  const contact = [brand.showName !== false || !(logo || darkLogo) ? `<b style="color:${ink}">${name}</b>` : "", esc(brand.address), esc(vals.phone),
     brand.website ? `<a href="${esc(link(brand.website))}" style="color:${muted}">${esc(brand.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : ""].filter(Boolean).join(" &middot; ");
   const note = brand.footerNote ? `<p style="margin:8px 0 0">${esc(fillPlain(brand.footerNote, vals)).replace(/\n/g, "<br>")}</p>` : "";
   const why = opt.reason || (rule.trigger === "lapsed" ? `You're receiving this because you've visited ${vals.clinic}.`
@@ -203,15 +213,15 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
   const pixel = track ? `<img src="${esc(openUrl(app, opt.token))}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0">` : "";
   const filler = "&#847;&zwnj;&nbsp;".repeat(40);
 
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="x-apple-disable-message-reformatting">${fontLink([brand.headingFont, brand.bodyFont])}<title>${esc(subject)}</title></head>
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="x-apple-disable-message-reformatting">${fontLink([brand.headingFont, brand.bodyFont])}<title>${esc(subject)}</title><style>@media only screen and (max-width:480px){.email-body{padding:22px 18px!important}.email-outer{padding:14px 8px!important}}</style></head>
 <body style="margin:0;padding:0;background:${bg};font-family:${bf}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${esc(preheader)}${filler}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg}"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg}"><tr><td align="center" class="email-outer" style="padding:30px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">${header}
-<tr><td style="padding:${pad}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${card};${cardStyle}"><tr><td style="padding:28px">
+<tr><td style="padding:${pad}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${card};${cardStyle}"><tr><td class="email-body" style="padding:${space.pad}px">
 ${blocks}
 </td></tr></table></td></tr>
-<tr><td style="padding:20px 28px 4px;font:12px/1.6 ${bf};color:${muted};text-align:center">${contact}${note}<p style="margin:10px 0 0">${esc(why)}${unsub}</p>${pixel}</td></tr>
+<tr><td style="padding:26px 24px 12px;font:13px/1.7 ${bf};color:${muted};text-align:center">${contact}${note}<p style="margin:10px 0 0">${esc(why)}${unsub}</p>${pixel}</td></tr>
 </table></td></tr></table></body></html>`;
 
   const text = rule.content.blocks.map((b) => {
