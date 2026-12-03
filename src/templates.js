@@ -5,6 +5,7 @@ import { cleanUrl } from "./messages.js";
 import { fontStack, fontLink } from "./fonts.js";
 import { localDay, addDays } from "./time.js";
 import { clickUrl, openUrl } from "./track.js";
+import { money } from "./receipt.js";
 
 export function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -31,8 +32,11 @@ export function youtubeId(url) {
 }
 
 // The words {tags} stand for, for one patient, one visit, at one moment.
+const longDate = (iso, tz) => (iso ? new Intl.DateTimeFormat("en-NZ", { timeZone: tz, day: "numeric", month: "long", year: "numeric" }).format(new Date(iso)) : "");
+
 export function tagValues(data, brand, now = new Date()) {
   const tz = data.tz || "Pacific/Auckland";
+  const rc = data.receipt || null;
   const start = data.startsAt ? new Date(data.startsAt) : null;
   const day = start ? new Intl.DateTimeFormat("en-NZ", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(start).replace(",", "") : "";
   const time = start ? new Intl.DateTimeFormat("en-NZ", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true }).format(start).replace(/\s/g, "").toLowerCase() : "";
@@ -49,7 +53,22 @@ export function tagValues(data, brand, now = new Date()) {
     location: data.location || "", booking_url: data.bookingUrl || brand.bookingUrl || brand.website || "",
     clinic_booking_url: brand.bookingUrl || brand.website || "",
     review_url: data.reviewUrl || brand.reviewUrl || "", website: brand.website || "", phone: data.phone || brand.phone || "",
+    invoice_number: rc?.number || "", amount: rc ? money(rc.total, rc.currency) : "", paid_date: longDate(rc?.paidAt || (rc?.issueDate ? rc.issueDate + "T00:00:00Z" : ""), rc?.paidAt ? tz : "UTC"),
   };
+}
+
+// The lines of a receipt, for the email block, its plain text and the PDF.
+export function receiptLines(rc, vals = {}, brand = {}) {
+  if (!rc) return null;
+  const m = (n) => money(n, rc.currency);
+  const sums = rc.tax > 0
+    ? [[`Subtotal (excl. ${rc.taxName})`, m(rc.subtotal)], [rc.taxName, m(rc.tax)], ["Total paid", m(rc.total)]]
+    : [["Total paid", m(rc.total)]];
+  const visit = [rc.visit ? vals.when || "" : "", rc.appointmentType || ""].filter(Boolean).join(" · ");
+  const facts = [["Patient", rc.patient], ["Billed to", rc.billedTo], ["Practitioner", [rc.practitioner, rc.designation].filter(Boolean).join(", ")], ["Visit", visit]].filter(([, v]) => v);
+  const reg = rc.business?.registration || brand.taxNumber || "";
+  const from = [rc.business?.name || vals.clinic, rc.business?.address || brand.address, reg].filter(Boolean);
+  return { items: rc.items.map((i) => [i.qty > 1 ? `${i.name} × ${i.qty}` : i.name, m(i.total)]), sums, facts, from, reg };
 }
 // The appointment details panel: what, when, where, and the location's own notes.
 const detailRows = (vals, data, b = {}) => [["When", vals.when], ["With", vals.practitioner], ["Type", b.type ? vals.appointment_type : ""],
@@ -119,6 +138,26 @@ export function renderEmail(rule, data, brand, opt = {}) {
     const cell = (k, v) => esc(v) + (k === "Where" ? `<br><a href="${esc(link(map(v)))}" style="color:${c};font-size:13px">Get directions</a>` : "");
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px">${rows.map(([k, v]) => `<tr><td style="padding:10px 16px;font:600 13px ${bf};color:${deep};width:90px;vertical-align:top">${k}</td><td style="padding:10px 16px;font:14px/1.5 ${bf};color:${ink}">${cell(k, v)}</td></tr>`).join("")}</table>`;
   };
+  // The receipt: number and date, each line, tax and total, who and what it was for.
+  const receipt = () => {
+    const L = receiptLines(data.receipt, vals, brand);
+    if (!L) return "";
+    const rc = data.receipt, line = shade(ink, 0.82), cell = `font:14px/1.45 ${bf};color:${ink}`;
+    const items = L.items.map(([k, v]) => `<tr><td style="padding:9px 0;border-bottom:1px solid ${line};${cell}">${esc(k)}</td><td align="right" style="padding:9px 0 9px 14px;border-bottom:1px solid ${line};${cell};white-space:nowrap">${esc(v)}</td></tr>`).join("");
+    const sums = L.sums.map(([k, v], i, all) => {
+      const last = i === all.length - 1;
+      const st = last ? `font:700 16px ${bf};color:${head};padding-top:10px` : `font:13px ${bf};color:${muted};padding-top:8px`;
+      return `<tr><td style="${st}">${esc(k)}</td><td align="right" style="${st};white-space:nowrap${last ? `;color:${deep}` : ""}">${esc(v)}</td></tr>`;
+    }).join("");
+    const facts = L.facts.map(([k, v]) => `<b style="color:${deep};font-weight:600;white-space:nowrap">${esc(k)}</b> ${esc(v)}`).join(" &nbsp;&middot;&nbsp; ");
+    const pdf = rule.options?.pdf ? `<p style="margin:12px 0 0;font:13px ${bf};color:${muted}">A PDF copy is attached.</p>` : "";
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:${Math.min(r, 10)}px;margin:6px 0 16px"><tr><td style="padding:18px 20px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:700 13px ${bf};color:${deep};letter-spacing:.06em;text-transform:uppercase">Receipt ${esc(rc.number ? "#" + rc.number : "")}</td><td align="right" style="font:13px ${bf};color:${muted}">${vals.paid_date ? "Paid " + esc(vals.paid_date) : ""}</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px">${items}${sums}</table>
+${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}</p>` : ""}
+<p style="margin:8px 0 0;font:12px/1.5 ${bf};color:${muted}">${L.from.map(esc).join(" &middot; ")}</p>${pdf}
+</td></tr></table>`;
+  };
   const button = (text, url, align) => `<table role="presentation" cellpadding="0" cellspacing="0" align="${align === "center" ? "center" : "left"}" style="margin:8px 0 18px"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:13px 26px;font:600 15px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table>`;
   const blocks = rule.content.blocks.map((b) => {
     const al = b.align === "center" ? "center" : "left";
@@ -148,6 +187,7 @@ export function renderEmail(rule, data, brand, opt = {}) {
         return `<div style="margin:4px 0 6px">${thumb}</div>${button("&#9654;&nbsp; " + esc(fillPlain(b.text, vals)), b.url, "center")}`;
       }
       case "details": return details(b);
+      case "receipt": return receipt();
       case "divider": return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="border-top:1px solid ${shade(ink, 0.82)};font-size:0;line-height:0">&nbsp;</td></tr></table>`;
       case "spacer": return `<div style="height:${b.size || 20}px;line-height:${b.size || 20}px;font-size:0">&nbsp;</div>`;
       default: return "";
@@ -157,7 +197,8 @@ export function renderEmail(rule, data, brand, opt = {}) {
   const contact = [brand.showName !== false || !logo ? `<b style="color:${ink}">${name}</b>` : "", esc(brand.address), esc(vals.phone),
     brand.website ? `<a href="${esc(link(brand.website))}" style="color:${muted}">${esc(brand.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : ""].filter(Boolean).join(" &middot; ");
   const note = brand.footerNote ? `<p style="margin:8px 0 0">${esc(fillPlain(brand.footerNote, vals)).replace(/\n/g, "<br>")}</p>` : "";
-  const why = opt.reason || (rule.trigger === "lapsed" ? `You're receiving this because you've visited ${vals.clinic}.` : `You're receiving this because you have an appointment with ${vals.clinic}.`);
+  const why = opt.reason || (rule.trigger === "lapsed" ? `You're receiving this because you've visited ${vals.clinic}.`
+    : rule.trigger === "paid" ? `You're receiving this because you made a payment to ${vals.clinic}.` : `You're receiving this because you have an appointment with ${vals.clinic}.`);
   const unsub = opt.unsubscribeUrl ? ` <a href="${esc(opt.unsubscribeUrl)}" style="color:${muted};text-decoration:underline">Unsubscribe</a>` : "";
   const pixel = track ? `<img src="${esc(openUrl(app, opt.token))}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0">` : "";
   const filler = "&#847;&zwnj;&nbsp;".repeat(40);
@@ -181,6 +222,12 @@ ${blocks}
       case "video": return b.url ? `${fillPlain(b.text, vals)}: ${b.url}\n` : "";
       case "image": return b.alt ? `[${fillPlain(b.alt, vals)}]\n` : "";
       case "details": return detailRows(vals, data, b).map(([k, v]) => `${k}: ${v}`).join("\n") + "\n";
+      case "receipt": {
+        const L = receiptLines(data.receipt, vals, brand);
+        if (!L) return "";
+        const rc = data.receipt;
+        return [`Receipt${rc.number ? " #" + rc.number : ""}${vals.paid_date ? " — paid " + vals.paid_date : ""}`, ...L.items.map(([k, v]) => `${k}: ${v}`), ...L.sums.map(([k, v]) => `${k}: ${v}`), "", ...L.facts.map(([k, v]) => `${k}: ${v}`), L.from.join(" · "), rule.options?.pdf ? "A PDF copy is attached." : ""].filter((x, i, a) => x !== "" || (i > 0 && a[i - 1] !== "")).join("\n") + "\n";
+      }
       case "divider": return "---\n";
       default: return "";
     }

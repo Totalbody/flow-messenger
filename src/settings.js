@@ -24,6 +24,7 @@ export const BRAND = {
   address: "", phone: "", email: "", website: "",
   bookingUrl: "", reviewUrl: "",
   footerNote: "",
+  taxNumber: "",           // on receipts when the location has no registration in Cliniko ("GST number 12-345-678")
 };
 
 export const DEFAULTS = {
@@ -66,6 +67,7 @@ export function normaliseBrand(b = {}) {
     bookingUrl: cleanUrl(b.bookingUrl).startsWith("http") ? cleanUrl(b.bookingUrl) : "",
     reviewUrl: cleanUrl(b.reviewUrl).startsWith("http") ? cleanUrl(b.reviewUrl) : "",
     footerNote: String(b.footerNote ?? "").slice(0, 500),
+    taxNumber: s(b.taxNumber, 80),
   };
 }
 

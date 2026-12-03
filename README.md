@@ -18,6 +18,10 @@ sent, opened and clicked.
   condition worse, sick, away, work, other) and sent a set number of days later at a set hour.
 - Each location can carry its own parking and "getting in" notes, phone, review link and booking
   link. A Cliniko booking page link is filled in with the visit's location, practitioner and type.
+- Receipts: when an invoice is paid in full in Cliniko, the patient can be emailed a receipt — each
+  item, the tax, the total and the location's tax number — with a PDF copy attached, in the
+  clinic's colours with its logo. Invoices billed to someone else (an insurer, an employer) or to
+  names the clinic lists ("ACC") are left out. It's off until a clinic switches it on.
 - Import / export: Messages → Export saves a clinic's messages, branding and location details as a
   file; Import loads one (it shows what's inside first, and keeps the clinic's logo and test/live
   mode).

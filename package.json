@@ -4,5 +4,5 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": { "test": "node --test test/*.test.js" },
-  "dependencies": { "pg": "^8.13.1" }
+  "dependencies": { "pdfkit": "^0.21.0", "pg": "^8.13.1" }
 }

@@ -7,10 +7,11 @@ import { seal, open } from "../src/seal.js";
 import { client } from "../src/cliniko.js";
 import { settingsOf, normaliseSettings, bookingUrlFor, locationFor } from "../src/settings.js";
 import { renderEmail } from "../src/templates.js";
-import { TRIGGERS, TAGS, BLOCK_TYPES, BUILTINS, REASONS, normaliseRule, starterFor } from "../src/messages.js";
+import { TRIGGERS, TAGS, RECEIPT_TAGS, BLOCK_TYPES, BUILTINS, REASONS, normaliseRule, starterFor } from "../src/messages.js";
+import { amounts, currencyFor } from "../src/receipt.js";
 import { FONTS } from "../src/fonts.js";
 import { describe } from "../src/triggers.js";
-import { checkClinic, sendDue, sendTest } from "../src/engine.js";
+import { checkClinic, sendDue, sendTest, receiptFile } from "../src/engine.js";
 import { appUrl } from "../src/track.js";
 import { localDay, addDays, atLocal, friendly } from "../src/time.js";
 import { bearer, secretMatches, readBody } from "../src/auth.js";
@@ -25,7 +26,7 @@ const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.sha
 // Made-up details for previews, timed so {day} reads naturally for each kind of message.
 function sample(rule, clinic, s, now = new Date()) {
   const tz = clinic.timezone, today = localDay(now, tz);
-  const offset = { booked: 6, before: rule.timing?.mode === "hours" ? 0 : rule.timing?.days || 1, after: 0, cancelled: 3, dna: 0, lapsed: -7 * (rule.timing?.weeks || 8) }[rule.trigger] ?? 1;
+  const offset = { booked: 6, before: rule.timing?.mode === "hours" ? 0 : rule.timing?.days || 1, after: 0, cancelled: 3, dna: 0, lapsed: -7 * (rule.timing?.weeks || 8), paid: 0 }[rule.trigger] ?? 1;
   let start = atLocal(addDays(today, offset), 9, 30, tz);
   if (rule.trigger === "before" && rule.timing?.mode === "hours") start = new Date(now.getTime() + rule.timing.hours * 3600e3);
   // The first location the message is for (or that has notes), so its parking and phone show.
@@ -38,7 +39,19 @@ function sample(rule, clinic, s, now = new Date()) {
     location: s.brand.address || "12 Example Road, Kowhai Bay", businessId,
   };
   const l = locationFor(s, d);
+  if (rule.trigger === "paid") d.receipt = sampleReceipt(clinic, s, start, now);
   return { ...d, ...l, parking: l.parking || (businessId ? "" : "Free parking outside"), bookingUrl: bookingUrlFor(s, d) };
+}
+// A made-up receipt: two lines, tax at 15%, paid just now.
+function sampleReceipt(clinic, s, start, now) {
+  const tax = { tax_rate: "15.0", tax_name: "GST" };
+  return {
+    number: "1042", issueDate: localDay(now, clinic.timezone), paidAt: now.toISOString(), currency: currencyFor(null, clinic.shard),
+    ...amounts([{ name: "Initial consultation", quantity: 1, total_including_tax: "95.0", ...tax }, { name: "Exercise band", quantity: 2, total_including_tax: "25.0", ...tax }]),
+    patient: "Sam Taylor", billedTo: null, practitioner: "Riley Morgan", designation: "Physiotherapist",
+    visit: start.toISOString(), appointmentType: "Initial consultation",
+    business: { name: s.brand.displayName || clinic.name, address: s.brand.address || "12 Example Road, Kowhai Bay", registration: "" },
+  };
 }
 
 const IMG = [
@@ -82,7 +95,8 @@ async function activity(clinic, f) {
   const offset = Math.max(0, Math.min(5000, Number(f.offset) || 0));
   const { rows } = await db().query(
     `SELECT id, kind, trigger, status, reason, to_email, subject, send_at, sent_at, test, opened_at, opens, clicked_at, clicks, delivered_at, bounced_at, complained_at, unsubscribed_at,
-      ref LIKE 'test@%' AS test_send, data->>'firstName' first_name, data->>'lastName' last_name, data->>'when' "when", data->>'appointmentType' appointment_type
+      ref LIKE 'test@%' AS test_send, data->>'firstName' first_name, data->>'lastName' last_name, data->>'when' "when", data->>'appointmentType' appointment_type,
+      coalesce(data->'receipt'->>'number', data->>'invoiceNumber') invoice_number, data->'receipt'->>'total' amount, data->'receipt'->>'currency' currency
      FROM queue WHERE ${where.join(" AND ")} ORDER BY coalesce(sent_at, send_at) DESC, id DESC LIMIT 51 OFFSET ${offset}`, p);
   return { rows: rows.slice(0, 50), more: rows.length > 50 };
 }
@@ -112,7 +126,7 @@ export default async function handler(req, res) {
         return res.json({
           clinics: rows.map(pub),
           meta: {
-            triggers: TRIGGERS, tags: TAGS, blockTypes: BLOCK_TYPES, builtins: BUILTINS, reasons: REASONS,
+            triggers: TRIGGERS, tags: TAGS, receiptTags: RECEIPT_TAGS, blockTypes: BLOCK_TYPES, builtins: BUILTINS, reasons: REASONS,
             fonts: Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, { label: v.label, stack: v.stack, google: !!v.g }])),
             dryRun: process.env.MESSENGER_DRY_RUN === "1", fromEmail: process.env.FROM_EMAIL || "", appUrl: appUrl(req),
             webhook: !!process.env.RESEND_WEBHOOK_SECRET,
@@ -179,6 +193,13 @@ export default async function handler(req, res) {
       const s = draft(), rule = ruleOf();
       const mail = renderEmail(rule, sample(rule, clinic, s), s.brand, { appUrl: appUrl(req) });
       return res.json({ ...mail, summary: describe(rule, b.names || {}) });
+    }
+    if (action === "pdf") {
+      // The receipt's PDF with sample details, to look at before switching it on.
+      const s = draft(), rule = ruleOf();
+      const out = await receiptFile(sample({ ...rule, trigger: "paid" }, clinic, s), s.brand, clinic.name);
+      if (!out.file) return res.status(400).json({ error: `The PDF couldn't be made: ${out.error}` });
+      return res.json(out.file);
     }
     if (action === "test-send") {
       const s = draft(), rule = ruleOf();
