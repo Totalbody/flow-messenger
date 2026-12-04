@@ -604,7 +604,7 @@ const STATUS = [["", "All"], ["scheduled", "Scheduled"], ["sent", "Sent"], ["ope
 async function activity() {
   const c = clinic();
   const want = sessionStorage.getItem("fm_status"); if (want != null) { S.act.status = want; sessionStorage.removeItem("fm_status"); }
-  page(pageHead("Activity", "Every email: sent, scheduled, opened, clicked — and why any weren't sent.") + `<div class="card">
+  page(pageHead("Activity", "Track emails and receipts, including why a message failed or was skipped.") + `<div class="card">
     <div class="filters"><div class="chips">${STATUS.map(([v, l]) => `<button data-act="status" data-v="${v}" class="${S.act.status === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="filters"><input type="search" id="actq" aria-label="Search activity" placeholder="Search patient, email or subject" value="${esc(S.act.q)}">
       <select id="actkind" aria-label="Filter by message"><option value="">Every message</option>${c.settings.messages.map((m) => opt(m.id, m.name, S.act.kind)).join("")}</select>
@@ -620,19 +620,31 @@ async function loadActivity(more) {
   const ms = Object.fromEntries(clinic().settings.messages.map((m) => [m.id, m.name]));
   const st = (r) => {
     if (r.status === "pending") return `<span class="pill pending">Scheduled</span>`;
-    if (r.status === "skipped") return `<span class="pill skipped">Not sent</span>`;
-    if (r.status === "failed") return `<span class="pill failed">Failed</span>`;
+    if (r.status === "skipped") return `<span class="pill skipped">Skipped</span>`;
+    if (r.status === "failed") return `<span class="pill failed">Send failed</span>`;
     if (r.bounced_at) return `<span class="pill bad">Bounced</span>`;
-    return `<span class="pill ${r.test || r.test_send ? "test" : "sent"}">${r.test_send ? "Test" : r.test ? "Sent to test" : "Sent"}</span>`;
+    if (r.reason?.startsWith("dry run:")) return `<span class="pill test">Dry run</span>`;
+    if (r.test || r.test_send) return `<span class="pill test">Sent to test address</span>`;
+    if (r.delivered_at) return `<span class="pill sent">Delivered</span>`;
+    return `<span class="pill sent">Sent</span>`;
   };
   const eng = (r) => [r.opened_at ? `<span title="Opened ${esc(when(r.opened_at))}">${I.eye.replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-3px;color:var(--accent)"')} ${r.opens > 1 ? r.opens : ""}</span>` : "",
     r.clicked_at ? `<span title="Clicked ${esc(when(r.clicked_at))}">${I.click.replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-3px;color:var(--accent)"')} ${r.clicks > 1 ? r.clicks : ""}</span>` : "",
     r.unsubscribed_at ? `<span class="pill skipped">Unsubscribed</span>` : "", r.complained_at ? `<span class="pill bad">Spam</span>` : ""].filter(Boolean).join(" ");
-  $("#actbody").innerHTML = S.act.rows.length ? `<div class="tbl"><table><thead><tr><th>When</th><th>Patient</th><th>Message</th><th>Status</th><th>Opened / clicked</th><th class="hide-sm">Note</th></tr></thead><tbody>
-    ${S.act.rows.map((r) => `<tr><td style="white-space:nowrap">${esc(when(r.sent_at || r.send_at))}</td>
-      <td><b>${esc([r.first_name, r.last_name].filter(Boolean).join(" ") || (r.test_send ? "Sample patient" : "—"))}</b><div class="small muted">${esc(r.to_email || "")}</div></td>
-      <td>${esc(ms[r.kind] || (r.kind === "draft" ? "Draft" : r.kind))}${r.subject ? `<div class="small muted">${esc(r.subject)}</div>` : ""}</td>
-      <td>${st(r)}</td><td>${eng(r) || `<span class="faint">—</span>`}</td><td class="hide-sm small muted">${esc(r.invoice_number ? [`Receipt #${r.invoice_number}${r.amount ? " · " + money(r.amount, r.currency || "$") : ""}`, r.reason].filter(Boolean).join(" · ") : r.reason || (r.when ? "Visit " + r.when : ""))}</td></tr>`).join("")}</tbody></table></div>
+  $("#actbody").innerHTML = S.act.rows.length ? `<div class="tbl"><table class="activity-table"><thead><tr><th>Message</th><th>Status</th><th>When</th><th>Recipient</th><th>Opened / clicked</th></tr></thead><tbody>
+    ${S.act.rows.map((r) => {
+      const details = r.invoice_number
+        ? [`Receipt #${r.invoice_number}`, r.amount ? money(r.amount, r.currency || "$") : ""].filter(Boolean).join(" · ")
+        : r.when ? "Visit " + r.when : "";
+      const reason = r.reason || (r.status === "skipped" || r.status === "failed" ? "No reason recorded." : "");
+      return `<tr>
+        <td><b>${esc(ms[r.kind] || (r.kind === "draft" ? "Draft" : r.kind))}</b>${r.subject ? `<div class="small muted">${esc(r.subject)}</div>` : ""}${details ? `<div class="small muted">${esc(details)}</div>` : ""}</td>
+        <td>${st(r)}${reason ? `<div class="small muted activity-reason">${esc(reason)}</div>` : ""}</td>
+        <td class="activity-date">${esc(when(r.sent_at || r.send_at))}</td>
+        <td><b>${esc([r.first_name, r.last_name].filter(Boolean).join(" ") || (r.test_send ? "Sample patient" : "—"))}</b><div class="small muted">${esc(r.to_email || "")}</div></td>
+        <td>${eng(r) || `<span class="faint">—</span>`}</td>
+      </tr>`;
+    }).join("")}</tbody></table></div>
     ${S.act.more ? `<div style="text-align:center;margin-top:14px"><button class="ghost" data-act="actmore">Show more</button></div>` : ""}` : `<p class="empty">Nothing here yet.</p>`;
 }
 

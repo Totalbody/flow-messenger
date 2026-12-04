@@ -324,3 +324,6 @@ button,.btn{min-height:44px}button:focus-visible,a:focus-visible{outline:2px sol
 .setup-card { margin-bottom: 18px; }
 .setup-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
 .setup-links a { overflow-wrap: anywhere; }
+
+.activity-date { white-space: nowrap; }
+.activity-reason { min-width: 120px; max-width: 280px; }
