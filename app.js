@@ -100,7 +100,7 @@ function gate(msg = "") {
   $("#root").innerHTML = `<div class="gate"><form class="card stack" data-form="signin">
     <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b></span></div>
     <label class="f"><span>Admin password</span><input type="password" name="secret" autocomplete="current-password" autofocus required></label>
-    <button type="submit">Sign in</button><p class="small err">${esc(msg)}</p></form></div>`;
+    <button type="submit">Sign in</button><a class="small" href="/product/index.html">Explore Flow Messenger</a><p class="small err">${esc(msg)}</p></form></div>`;
 }
 function signOut(msg) { S.secret = ""; sessionStorage.removeItem("fm_secret"); S.dirty = false; gate(msg); }
 
@@ -125,13 +125,19 @@ function shell() {
     <aside class="side">
       <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b><small>Patient emails from Cliniko</small></span></div>
       <label class="clinicpick" ${S.clinics.length ? "" : "hidden"}><span>Clinic</span><select data-act="clinic">${S.clinics.map((c) => `<option value="${c.id}"${String(c.id) === String(S.cid) ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
-      <nav class="nav" id="nav">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
+      <nav class="nav" id="nav" aria-label="App navigation">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
       <div class="grow"></div>
       <div class="foot nav"><a href="#/add" data-nav="add">${I.plus}Add a clinic</a><a href="#" data-act="signout">${I.out}Sign out</a></div>
     </aside>
     <main class="main" id="page"></main></div>`;
 }
-function setNav(k) { $$("#nav a, .foot a[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === k)); document.body.classList.remove("menu-open"); }
+function setNav(k) {
+  $$("#nav a, .foot a[data-nav]").forEach((a) => {
+    if (a.dataset.nav === k) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  document.body.classList.remove("menu-open");
+}
 
 function route() {
   const h = location.hash.replace(/^#\/?/, "") || "overview";
@@ -177,10 +183,36 @@ async function refreshClinic(c) {
 }
 
 /* ---------- overview ---------- */
+function setupCard(c) {
+  const s = c.settings;
+  const replyInbox = s.sender.replyTo || s.brand.email;
+  const confirmation = s.messages.find((m) => m.id === "confirmation");
+  const receipt = s.messages.find((m) => m.id === "receipt");
+  const messageLink = (message) => message ? `#/messages/${encodeURIComponent(message.id)}` : "#/messages";
+  return `<div class="card setup-card">
+    <div class="ch"><h2>${s.mode === "live" ? "Email setup" : "Test before going live"}</h2><a class="small" href="/product/index.html">Product overview</a></div>
+    <div class="email-setup">
+      <a href="#/settings"><b>${s.testEmail ? "Check your test address" : "Set a test address"}</b><span>${s.testEmail ? esc(s.testEmail) : "Choose an inbox you can check."}</span></a>
+      <a href="${messageLink(confirmation)}"><b>Test a booking email</b><span>Check the wording and timing, then select Send me a test.</span></a>
+      <a href="${messageLink(receipt)}"><b>Test a receipt</b><span>${receipt?.options?.pdf ? "Send a sample and check the attached PDF." : "Review the receipt and turn on the PDF option if you want an attachment."}</span></a>
+    </div>
+    <div class="setup-links"><a href="#/branding">Customise branding</a><a href="#/activity" data-status="tests">View test sends</a><a href="#/settings">${replyInbox ? `Replies go to ${esc(replyInbox)}` : "Set the clinic reply inbox"}</a></div>
+  </div>`;
+}
 async function overview() {
   const c = clinic();
-  page(pageHead("Overview", `What Flow Messenger has sent for ${esc(c.name)}`, seg("days", [[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "Year"]], S.days)) + banners() + `<div id="ov"><div class="card empty">Loading…</div></div>`);
-  try { S.dash = await api("dashboard", { params: { id: S.cid, days: S.days } }); } catch (e) { $("#ov").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
+  const clinicId = c.id;
+  const current = () => S.route === "overview" && S.cid === clinicId;
+  page(pageHead("Overview", `Patient emails for ${esc(c.name)}`, seg("days", [[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "Year"]], S.days))
+    + banners() + setupCard(c) + `<div id="ov"><div class="card empty">Loading activity…</div></div>`);
+  try {
+    const dashboard = await api("dashboard", { params: { id: clinicId, days: S.days } });
+    if (!current() || !$("#ov")) return;
+    S.dash = dashboard;
+  } catch (e) {
+    if (current() && $("#ov")) $("#ov").innerHTML = `<div class="card err">${esc(e.message)}</div>`;
+    return;
+  }
   const d = S.dash, t = d.totals, s = c.settings;
   const msgName = (k) => s.messages.find((m) => m.id === k)?.name || (k === "draft" ? "Draft (test)" : k);
   const kpi = (icon, label, v, sub) => `<div class="kpi"><div class="l"><i>${I[icon]}</i>${label}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
@@ -572,7 +604,7 @@ const STATUS = [["", "All"], ["scheduled", "Scheduled"], ["sent", "Sent"], ["ope
 async function activity() {
   const c = clinic();
   const want = sessionStorage.getItem("fm_status"); if (want != null) { S.act.status = want; sessionStorage.removeItem("fm_status"); }
-  page(pageHead("Activity", "Every email: sent, scheduled, opened, clicked — and why any weren't sent.") + `<div class="card">
+  page(pageHead("Activity", "Track emails and receipts, including why a message failed or was skipped.") + `<div class="card">
     <div class="filters"><div class="chips">${STATUS.map(([v, l]) => `<button data-act="status" data-v="${v}" class="${S.act.status === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="filters"><input type="search" id="actq" aria-label="Search activity" placeholder="Search patient, email or subject" value="${esc(S.act.q)}">
       <select id="actkind" aria-label="Filter by message"><option value="">Every message</option>${c.settings.messages.map((m) => opt(m.id, m.name, S.act.kind)).join("")}</select>
@@ -588,19 +620,31 @@ async function loadActivity(more) {
   const ms = Object.fromEntries(clinic().settings.messages.map((m) => [m.id, m.name]));
   const st = (r) => {
     if (r.status === "pending") return `<span class="pill pending">Scheduled</span>`;
-    if (r.status === "skipped") return `<span class="pill skipped">Not sent</span>`;
-    if (r.status === "failed") return `<span class="pill failed">Failed</span>`;
+    if (r.status === "skipped") return `<span class="pill skipped">Skipped</span>`;
+    if (r.status === "failed") return `<span class="pill failed">Send failed</span>`;
     if (r.bounced_at) return `<span class="pill bad">Bounced</span>`;
-    return `<span class="pill ${r.test || r.test_send ? "test" : "sent"}">${r.test_send ? "Test" : r.test ? "Sent to test" : "Sent"}</span>`;
+    if (r.reason?.startsWith("dry run:")) return `<span class="pill test">Dry run</span>`;
+    if (r.test || r.test_send) return `<span class="pill test">Sent to test address</span>`;
+    if (r.delivered_at) return `<span class="pill sent">Delivered</span>`;
+    return `<span class="pill sent">Sent</span>`;
   };
   const eng = (r) => [r.opened_at ? `<span title="Opened ${esc(when(r.opened_at))}">${I.eye.replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-3px;color:var(--accent)"')} ${r.opens > 1 ? r.opens : ""}</span>` : "",
     r.clicked_at ? `<span title="Clicked ${esc(when(r.clicked_at))}">${I.click.replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-3px;color:var(--accent)"')} ${r.clicks > 1 ? r.clicks : ""}</span>` : "",
     r.unsubscribed_at ? `<span class="pill skipped">Unsubscribed</span>` : "", r.complained_at ? `<span class="pill bad">Spam</span>` : ""].filter(Boolean).join(" ");
-  $("#actbody").innerHTML = S.act.rows.length ? `<div class="tbl"><table><thead><tr><th>When</th><th>Patient</th><th>Message</th><th>Status</th><th>Opened / clicked</th><th class="hide-sm">Note</th></tr></thead><tbody>
-    ${S.act.rows.map((r) => `<tr><td style="white-space:nowrap">${esc(when(r.sent_at || r.send_at))}</td>
-      <td><b>${esc([r.first_name, r.last_name].filter(Boolean).join(" ") || (r.test_send ? "Sample patient" : "—"))}</b><div class="small muted">${esc(r.to_email || "")}</div></td>
-      <td>${esc(ms[r.kind] || (r.kind === "draft" ? "Draft" : r.kind))}${r.subject ? `<div class="small muted">${esc(r.subject)}</div>` : ""}</td>
-      <td>${st(r)}</td><td>${eng(r) || `<span class="faint">—</span>`}</td><td class="hide-sm small muted">${esc(r.invoice_number ? [`Receipt #${r.invoice_number}${r.amount ? " · " + money(r.amount, r.currency || "$") : ""}`, r.reason].filter(Boolean).join(" · ") : r.reason || (r.when ? "Visit " + r.when : ""))}</td></tr>`).join("")}</tbody></table></div>
+  $("#actbody").innerHTML = S.act.rows.length ? `<div class="tbl"><table class="activity-table"><thead><tr><th>Message</th><th>Status</th><th>When</th><th>Recipient</th><th>Opened / clicked</th></tr></thead><tbody>
+    ${S.act.rows.map((r) => {
+      const details = r.invoice_number
+        ? [`Receipt #${r.invoice_number}`, r.amount ? money(r.amount, r.currency || "$") : ""].filter(Boolean).join(" · ")
+        : r.when ? "Visit " + r.when : "";
+      const reason = r.reason || (r.status === "skipped" || r.status === "failed" ? "No reason recorded." : "");
+      return `<tr>
+        <td><b>${esc(ms[r.kind] || (r.kind === "draft" ? "Draft" : r.kind))}</b>${r.subject ? `<div class="small muted">${esc(r.subject)}</div>` : ""}${details ? `<div class="small muted">${esc(details)}</div>` : ""}</td>
+        <td>${st(r)}${reason ? `<div class="small muted activity-reason">${esc(reason)}</div>` : ""}</td>
+        <td class="activity-date">${esc(when(r.sent_at || r.send_at))}</td>
+        <td><b>${esc([r.first_name, r.last_name].filter(Boolean).join(" ") || (r.test_send ? "Sample patient" : "—"))}</b><div class="small muted">${esc(r.to_email || "")}</div></td>
+        <td>${eng(r) || `<span class="faint">—</span>`}</td>
+      </tr>`;
+    }).join("")}</tbody></table></div>
     ${S.act.more ? `<div style="text-align:center;margin-top:14px"><button class="ghost" data-act="actmore">Show more</button></div>` : ""}` : `<p class="empty">Nothing here yet.</p>`;
 }
 
@@ -622,7 +666,7 @@ function drawSettings() {
       <label class="f"><span>Test address</span><input type="email" data-o="set" data-k="testEmail" value="${esc(s.testEmail)}" placeholder="you@yourclinic.co.nz"></label>
       <div class="grid2"><label class="f"><span>From name <em>blank = clinic name</em></span><input data-o="set" data-k="sender.fromName" value="${esc(s.sender.fromName)}" maxlength="80"></label>
       <label class="f"><span>Replies go to</span><input type="email" data-o="set" data-k="sender.replyTo" value="${esc(s.sender.replyTo)}" placeholder="reception@yourclinic.co.nz"></label></div>
-      <p class="hint">Emails come from <b>${esc(m.fromEmail || "the sending address")}</b> with your clinic's name, so patients see who they're from and replies come to you.</p></div></div>
+      <p class="hint">Emails are sent from <b>${esc(m.fromEmail || "the sending address")}</b>. Set “Replies go to” to your reception or shared clinic mailbox. If you leave it blank, replies use the email in Branding, or the sending address if neither is set.</p></div></div>
     <div class="card"><h2>Quiet hours</h2><div class="inline">Don't send between <select data-o="set" data-k="quiet.from" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.from)).join("")}</select> and <select data-o="set" data-k="quiet.to" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.to)).join("")}</select></div>
       <p class="hint" style="margin-top:8px">Clinic time (${esc(tz())}). Anything due overnight waits for the morning.</p></div>
     <div class="card"><h2>Locations</h2>${L?.locations?.length ? `<div class="stack">${L.locations.map((l) => `<div class="locrow"><div class="lochead"><b>${esc(l.name)}</b> <span class="muted small">${esc(l.address)}</span></div><div class="grid2">
@@ -637,7 +681,7 @@ function drawSettings() {
     <div class="savebar"><button data-act="saveset">${I.check}Save settings</button><span class="msg" id="savemsg">${S.dirty ? "Changes not saved yet" : ""}</span></div>
   </div><div>
     <div class="card"><h2>Set-up checks</h2><div class="ok-list">
-      ${check(!L?.error, "Cliniko", L?.error ? esc(L.error) : "Connected — reading appointments.")}
+      ${check(Boolean(L && !L.error), "Cliniko", L?.error ? esc(L.error) : L ? "Connected. Clinic details loaded." : "Checking the connection…")}
       ${check(!!m.fromEmail, "Sending address", m.fromEmail ? esc(m.fromEmail) : "FROM_EMAIL isn't set.")}
       ${check(!!m.appUrl, "Opens and clicks", m.appUrl ? `Tracked through ${esc(m.appUrl)}` : "No address to track through.")}
       ${check(m.webhook, "Bounces and spam reports", m.webhook ? "Resend tells us about bounces." : `Optional: add a webhook in Resend to <b>${esc(m.appUrl)}/api/resend</b> and put its signing secret in RESEND_WEBHOOK_SECRET.`)}
