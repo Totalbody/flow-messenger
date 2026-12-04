@@ -26,6 +26,7 @@ const I = {
   overview: P('<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>'),
   messages: P('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
   branding: P('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.9l-.4-1A1.6 1.6 0 0 1 14.3 16H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>'),
+  inbox: P('<path d="M21 11a8 8 0 0 1-8 8H4l2-4a8 8 0 1 1 15-4z"/><path d="M9 11h6"/>'),
   activity: P('<path d="M3 12h4l3 7 4-14 3 7h4"/>'),
   settings: P('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
   plus: P('<path d="M12 5v14M5 12h14"/>'), up: P('<path d="m18 15-6-6-6 6"/>'), down: P('<path d="m6 9 6 6 6-6"/>'),
@@ -118,7 +119,7 @@ async function boot() {
 }
 
 /* ---------- shell + router ---------- */
-const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]];
+const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["branding", "Branding"], ["activity", "Activity"], ["inbox", "Inbox preview"], ["settings", "Settings"]];
 function shell() {
   $("#root").innerHTML = `<div class="shell">
     <button class="burger" data-act="menu" aria-label="Menu">${I.menu}</button>
@@ -148,7 +149,7 @@ function route() {
   const [page, sub] = h.split("/");
   if (!clinic() && page !== "add") { location.hash = "#/add"; return; }
   setNav(page);
-  const run = { overview, messages: sub ? () => editor(sub) : messages, branding, activity, settings, add: addClinic }[page] || overview;
+  const run = { overview, messages: sub ? () => editor(sub) : messages, branding, activity, inbox, settings, add: addClinic }[page] || overview;
   window.scrollTo(0, 0);
   run();
 }
@@ -650,6 +651,58 @@ async function loadActivity(more) {
       </tr>`;
     }).join("")}</tbody></table></div>
     ${S.act.more ? `<div style="text-align:center;margin-top:14px"><button class="ghost" data-act="actmore">Show more</button></div>` : ""}` : `<p class="empty">Nothing here yet.</p>`;
+}
+
+/* ---------- sample messaging inbox ---------- */
+function inbox() {
+  const threads = [
+    { name: "Jamie Taylor", channel: "WhatsApp", messages: [
+      { text: "Hi, can I move my Friday appointment to later in the day?" },
+      { text: "We have a 3:30 pm appointment available. Would that work?", outgoing: true },
+      { text: "Yes please, thank you!" },
+    ] },
+    { name: "Morgan Patel", channel: "SMS", messages: [
+      { text: "A reminder that your appointment is tomorrow at 10:30 am.", outgoing: true },
+      { text: "Thanks, I'll be there." },
+    ] },
+  ];
+  let selected = 0;
+  page(pageHead("Inbox preview", "Try a patient conversation on SMS or WhatsApp using sample messages.")
+    + `<div class="banner info">${I.alert}<p><b>Sample data only.</b> Replies stay in this preview until you leave the page.</p></div>
+    <div class="card inbox-preview"><div class="inbox-threads" role="group" aria-label="Sample conversations">
+      ${threads.map((thread, index) => `<button type="button" class="ghost inbox-thread" data-thread="${index}" aria-pressed="false"><b>${thread.name}</b><span>${thread.channel}</span></button>`).join("")}
+    </div><div class="inbox-conversation">
+      <div class="inbox-heading"><h2></h2><span class="pill test"></span></div>
+      <div class="inbox-log" role="log" aria-label="Conversation messages"></div>
+      <form class="inbox-compose"><label class="f"><span>Sample reply</span><input required maxlength="500" placeholder="Write a test reply"></label><button type="submit">Send test reply</button></form>
+    </div></div>`);
+  const buttons = $$(".inbox-thread");
+  const log = $(".inbox-log");
+  const form = $(".inbox-compose");
+  function showThread() {
+    const thread = threads[selected];
+    $(".inbox-heading h2").textContent = thread.name;
+    $(".inbox-heading .pill").textContent = thread.channel;
+    buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(selected === index)));
+    log.innerHTML = thread.messages.map((message) => `<div class="inbox-bubble ${message.outgoing ? "outgoing" : ""}"><b>${message.outgoing ? "Reception" : esc(thread.name)}</b><p>${esc(message.text)}</p></div>`).join("");
+    log.scrollTop = log.scrollHeight;
+  }
+  buttons.forEach((button, index) => button.addEventListener("click", () => {
+    selected = index;
+    form.reset();
+    showThread();
+  }));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = $("input", form);
+    const reply = input.value.trim();
+    if (!reply) return;
+    threads[selected].messages.push({ text: reply, outgoing: true });
+    form.reset();
+    showThread();
+    input.focus();
+  });
+  showThread();
 }
 
 /* ---------- settings ---------- */
