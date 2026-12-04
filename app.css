@@ -323,3 +323,6 @@ button,.btn{min-height:44px}button:focus-visible,a:focus-visible{outline:2px sol
 }
 .email-setup a:hover { background: #f2f8f5; }
 .email-setup span { color: var(--muted); overflow-wrap: anywhere; }
+.setup-card { margin-bottom: 18px; }
+.setup-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
+.setup-links a { overflow-wrap: anywhere; }

@@ -177,10 +177,36 @@ async function refreshClinic(c) {
 }
 
 /* ---------- overview ---------- */
+function setupCard(c) {
+  const s = c.settings;
+  const replyInbox = s.sender.replyTo || s.brand.email;
+  const confirmation = s.messages.find((m) => m.id === "confirmation");
+  const receipt = s.messages.find((m) => m.id === "receipt");
+  const messageLink = (message) => message ? `#/messages/${encodeURIComponent(message.id)}` : "#/messages";
+  return `<div class="card setup-card">
+    <div class="ch"><h2>${s.mode === "live" ? "Email setup" : "Test before going live"}</h2><a class="small" href="/product/index.html">Product overview</a></div>
+    <div class="email-setup">
+      <a href="#/settings"><b>${s.testEmail ? "Check your test address" : "Set a test address"}</b><span>${s.testEmail ? esc(s.testEmail) : "Choose an inbox you can check."}</span></a>
+      <a href="${messageLink(confirmation)}"><b>Test a booking email</b><span>Check the wording and timing, then select Send me a test.</span></a>
+      <a href="${messageLink(receipt)}"><b>Test a receipt</b><span>${receipt?.options?.pdf ? "Send a sample and check the attached PDF." : "Review the receipt and turn on the PDF option if you want an attachment."}</span></a>
+    </div>
+    <div class="setup-links"><a href="#/branding">Customise branding</a><a href="#/activity" data-status="tests">View test sends</a><a href="#/settings">${replyInbox ? `Replies go to ${esc(replyInbox)}` : "Set the clinic reply inbox"}</a></div>
+  </div>`;
+}
 async function overview() {
   const c = clinic();
-  page(pageHead("Overview", `What Flow Messenger has sent for ${esc(c.name)}`, seg("days", [[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "Year"]], S.days)) + banners() + `<div id="ov"><div class="card empty">Loading…</div></div>`);
-  try { S.dash = await api("dashboard", { params: { id: S.cid, days: S.days } }); } catch (e) { $("#ov").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
+  const clinicId = c.id;
+  const current = () => S.route === "overview" && S.cid === clinicId;
+  page(pageHead("Overview", `Patient emails for ${esc(c.name)}`, seg("days", [[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "Year"]], S.days))
+    + banners() + setupCard(c) + `<div id="ov"><div class="card empty">Loading activity…</div></div>`);
+  try {
+    const dashboard = await api("dashboard", { params: { id: clinicId, days: S.days } });
+    if (!current() || !$("#ov")) return;
+    S.dash = dashboard;
+  } catch (e) {
+    if (current() && $("#ov")) $("#ov").innerHTML = `<div class="card err">${esc(e.message)}</div>`;
+    return;
+  }
   const d = S.dash, t = d.totals, s = c.settings;
   const msgName = (k) => s.messages.find((m) => m.id === k)?.name || (k === "draft" ? "Draft (test)" : k);
   const kpi = (icon, label, v, sub) => `<div class="kpi"><div class="l"><i>${I[icon]}</i>${label}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
@@ -192,14 +218,6 @@ async function overview() {
       ${kpi("click", "Clicked", pct(t.clicked, t.sent), `${t.clicked} clicked a link`)}
       ${kpi("clock", "Coming up", d.pending, "scheduled to send")}
       ${kpi("stop", "Not sent", t.skipped, top1 ? esc(top1.reason) : "nothing held back")}
-    </div>
-    <div class="card">
-      <div class="ch"><h2>Make patient emails your own</h2><a class="small" href="/product/index.html">Product overview</a></div>
-      <div class="email-setup">
-        <a href="#/branding"><b>Customise your emails</b><span>Add your clinic logo, colours and fonts.</span></a>
-        <a href="#/messages"><b>Choose when they send</b><span>Edit wording, send yourself a test or set the timing.</span></a>
-        <a href="#/settings"><b>Set your reply inbox</b><span>${s.sender.replyTo || s.brand.email ? `Replies go to ${esc(s.sender.replyTo || s.brand.email)}.` : "Add the clinic mailbox where your team handles patient replies."}</span></a>
-      </div>
     </div>
     <div class="cols">
       <div class="card"><div class="ch"><h2>Emails per ${S.days > 90 ? "week" : "day"}</h2><div class="legend"><span><b style="background:#CFE2D6"></b>Sent</span><span><b style="background:var(--accent)"></b>Opened</span></div></div>${chart(d.daily)}
@@ -645,7 +663,7 @@ function drawSettings() {
     <div class="savebar"><button data-act="saveset">${I.check}Save settings</button><span class="msg" id="savemsg">${S.dirty ? "Changes not saved yet" : ""}</span></div>
   </div><div>
     <div class="card"><h2>Set-up checks</h2><div class="ok-list">
-      ${check(!L?.error, "Cliniko", L?.error ? esc(L.error) : "Connected — reading appointments.")}
+      ${check(Boolean(L && !L.error), "Cliniko", L?.error ? esc(L.error) : L ? "Connected. Clinic details loaded." : "Checking the connection…")}
       ${check(!!m.fromEmail, "Sending address", m.fromEmail ? esc(m.fromEmail) : "FROM_EMAIL isn't set.")}
       ${check(!!m.appUrl, "Opens and clicks", m.appUrl ? `Tracked through ${esc(m.appUrl)}` : "No address to track through.")}
       ${check(m.webhook, "Bounces and spam reports", m.webhook ? "Resend tells us about bounces." : `Optional: add a webhook in Resend to <b>${esc(m.appUrl)}/api/resend</b> and put its signing secret in RESEND_WEBHOOK_SECRET.`)}
