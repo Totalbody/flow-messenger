@@ -479,7 +479,7 @@ function blockCard(b, i, all) {
   if (b.t === "button") body = `<div class="grid2"><label class="f"><span>Button words</span><input id="b${i}-text" data-o="edit" data-k="${k("text")}" value="${esc(b.text)}" maxlength="60"></label>
     <label class="f"><span>Goes to</span><input id="b${i}-url" data-o="edit" data-k="${k("url")}" value="${esc(b.url)}" placeholder="https://…"></label></div>
     <div class="tagrow">${[["{booking_url}", "Booking link"], ["{clinic_booking_url}", "Clinic booking link"], ["{review_url}", "Review link"], ["{website}", "Website"]].map(([v, l]) => `<button data-act="seturl" data-i="${i}" data-v="${v}">${l}</button>`).join("")}</div>
-    ${/\{booking_url\}/.test(b.url) ? `<span class="hint">Goes to the booking link of the practitioner they saw, if they have one, else the location's, else the clinic's. Choose <b>Clinic booking link</b> to always use the clinic's.</span>` : ""}${alignSeg(i, b.align)}`;
+    ${/\{booking_url\}/.test(b.url) ? `<span class="hint">Uses the appointment practitioner’s booking link first, then the location’s, then the clinic’s. Choose <b>Clinic booking link</b> to always use the clinic's.</span>` : ""}${alignSeg(i, b.align)}`;
   if (b.t === "image") body = `<div class="imgpick"><div class="shot">${b.src ? `<img src="${esc(imgUrl(b.src))}" alt="">` : "No picture"}</div>
       <div class="inline"><button class="ghost" data-act="pickimg" data-i="${i}">${I.image}Choose…</button><label class="btn ghost">${I.upload}Upload<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="block:${i}" hidden></label>${b.src ? `<button class="quiet" data-act="clearimg" data-i="${i}">Remove</button>` : ""}</div></div>
     ${S.ui.pick === i ? assetPicker(i, b.src) : ""}
@@ -489,8 +489,12 @@ function blockCard(b, i, all) {
   if (b.t === "video") body = `<label class="f"><span>Video link <em>YouTube, Vimeo or any web address</em></span><input id="b${i}-url" data-o="edit" data-k="${k("url")}" value="${esc(b.url)}" placeholder="https://www.youtube.com/watch?v=…"></label>
     <label class="f"><span>Button words</span><input id="b${i}-text" data-o="edit" data-k="${k("text")}" value="${esc(b.text)}" maxlength="60"></label>
     <span class="hint">Email can't play video, so patients see the video's picture and a button that opens it. YouTube links show their picture automatically.</span>`;
-  if (b.t === "details") body = `<p class="muted small">Shows the day and time, who they're seeing, the address with directions, and the location's parking and getting-in notes — filled in from Cliniko for each patient.</p>
+  if (b.t === "details") {
+    const headings = [["title", "Card heading", "Your appointment"], ["practitioner", "Practitioner", "Your practitioner"], ["location", "Location", "Clinic location"], ["parking", "Parking", "Parking"], ["access", "Entry instructions", "Getting here"]];
+    body = `<p class="muted small">Appointment details come from Cliniko and your location settings. Leave a heading blank to use its default.</p>
+    <div class="grid2">${headings.map(([key, name, placeholder]) => `<label class="f"><span>${name}</span><input data-o="edit" data-k="${k("headings." + key)}" value="${esc(b.headings?.[key] || "")}" placeholder="${placeholder}" maxlength="60"></label>`).join("")}</div>
     <label class="check"><input type="checkbox" data-o="edit" data-k="${k("type")}"${b.type ? " checked" : ""}>Show the appointment type too</label>`;
+  }
   if (b.t === "receipt") body = `<p class="muted small">${S.edit.trigger === "paid" ? "The invoice number and the day it was paid, each item and its price, the tax and the total, who it was for and your tax number — filled in from Cliniko for each payment." : "Only shows in a message sent when an invoice is paid."}</p>`;
   if (b.t === "divider") body = `<p class="muted small">A thin line across the email.</p>`;
   if (b.t === "spacer") body = `<label class="f"><span>Height <em>${b.size}px</em></span><input type="range" min="8" max="64" step="4" data-o="edit" data-k="${k("size")}" data-t="int" value="${b.size}"></label>`;

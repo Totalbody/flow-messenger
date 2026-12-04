@@ -128,3 +128,13 @@ test("a location's own phone, review link, parking and getting-in notes", () => 
   assert.ok(m.text.includes("Getting in: Side door by the pool"));
   assert.equal(locationFor(s, { businessId: "2002" }).phone, "09 111 1111", "the clinic's when the location has none");
 });
+
+test("appointment card headings are saved, escaped and shown in emails", () => {
+  const r = rule([{ t: "details", headings: { title: "  Your next visit  ", location: "Find us <here>", parking: "" } }]);
+  assert.deepEqual(r.content.blocks[0].headings, { title: "Your next visit", location: "Find us <here>" });
+  const m = renderEmail(r, { ...d, parking: "Street parking" }, brand, { now });
+  assert.ok(m.html.includes(">Your next visit</td>"));
+  assert.ok(m.html.includes(">Find us &lt;here&gt;</div>"));
+  assert.ok(m.html.includes(">PARKING</div>"));
+  assert.ok(m.text.includes("Find us <here>: 12 Example Rd"));
+});

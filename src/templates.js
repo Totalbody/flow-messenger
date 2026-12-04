@@ -71,8 +71,8 @@ export function receiptLines(rc, vals = {}, brand = {}) {
   return { items: rc.items.map((i) => [i.qty > 1 ? `${i.name} × ${i.qty}` : i.name, m(i.total)]), sums, facts, from, reg };
 }
 // The appointment details panel: what, when, where, and the location's own notes.
-const detailRows = (vals, data, b = {}) => [["When", vals.when], ["With", vals.practitioner], ["Type", b.type ? vals.appointment_type : ""],
-  ["Where", vals.location], ["Parking", data.parking], ["Getting in", data.access]].filter(([, v]) => v);
+const detailRows = (vals, data, b = {}) => [["When", vals.when], [b.headings?.practitioner || "With", vals.practitioner], ["Type", b.type ? vals.appointment_type : ""],
+  [b.headings?.location || "Where", vals.location], [b.headings?.parking || "Parking", data.parking], [b.headings?.access || "Getting in", data.access]].filter(([, v]) => v);
 export const fillPlain = (s, vals) => String(s ?? "").replace(/\{([a-z_]+)\}/g, (m, k) => (k in vals ? vals[k] : m));
 
 // Clinic text with **bold**, *italic* and [links](https://…). Escaped first;
@@ -143,10 +143,11 @@ export function renderEmail(rule, data, brand, opt = {}) {
     const ruleLine = shade(c, 0.78);
     const date = vals.date || vals.when;
     const group = (label, content, border = false) => `<tr><td style="padding:${space.row}px 0;${border ? "border-top:1px solid " + ruleLine + ";" : ""}font:16px/1.6 ${bf};color:${ink}"><div style="font:700 12px/1.5 ${bf};color:${deep};margin-bottom:5px">${label}</div>${content}</td></tr>`;
+    const label = (key, fallback) => esc(b.headings?.[key] || fallback);
     const who = [vals.practitioner, b.type ? vals.appointment_type : ""].filter(Boolean);
-    const location = vals.location ? group("CLINIC LOCATION", `${esc(vals.location)}<br><a href="${esc(link(map(vals.location)))}" style="display:inline-block;margin-top:6px;color:${deep};font:600 14px/1.5 ${bf};text-decoration:underline">Get directions</a>`, !who.length) : "";
-    const access = [data.parking ? group("PARKING", esc(data.parking), true) : "", data.access ? group("GETTING HERE", esc(data.access), !data.parking) : ""].join("");
-    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border:1px solid ${ruleLine};border-radius:${Math.min(r,12)}px;margin:8px 0 ${space.gap}px"><tr><td style="padding:${space.detail}px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:700 12px/1.5 ${bf};letter-spacing:.07em;color:${deep};padding-bottom:${space.row}px">YOUR APPOINTMENT</td></tr>${date ? `<tr><td style="font:700 23px/1.4 ${hf};color:${head};padding-bottom:8px">${esc(date)}</td></tr>` : ""}${vals.time ? `<tr><td style="font:700 28px/1.35 ${bf};color:${deep};padding-bottom:${space.row + 6}px">${esc(vals.time.replace(/(am|pm)$/," $1"))}</td></tr>` : ""}${who.length ? group("YOUR PRACTITIONER", who.map(esc).join("<br>"), true) : ""}${location}${access}</table></td></tr></table>`;
+    const location = vals.location ? group(label("location", "CLINIC LOCATION"), `${esc(vals.location)}<br><a href="${esc(link(map(vals.location)))}" style="display:inline-block;margin-top:6px;color:${deep};font:600 14px/1.5 ${bf};text-decoration:underline">Get directions</a>`, !who.length) : "";
+    const access = [data.parking ? group(label("parking", "PARKING"), esc(data.parking), true) : "", data.access ? group(label("access", "GETTING HERE"), esc(data.access), !data.parking) : ""].join("");
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border:1px solid ${ruleLine};border-radius:${Math.min(r,12)}px;margin:8px 0 ${space.gap}px"><tr><td style="padding:${space.detail}px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:700 12px/1.5 ${bf};letter-spacing:.07em;color:${deep};padding-bottom:${space.row}px">${label("title", "YOUR APPOINTMENT")}</td></tr>${date ? `<tr><td style="font:700 23px/1.4 ${hf};color:${head};padding-bottom:8px">${esc(date)}</td></tr>` : ""}${vals.time ? `<tr><td style="font:700 28px/1.35 ${bf};color:${deep};padding-bottom:${space.row + 6}px">${esc(vals.time.replace(/(am|pm)$/," $1"))}</td></tr>` : ""}${who.length ? group(label("practitioner", "YOUR PRACTITIONER"), who.map(esc).join("<br>"), true) : ""}${location}${access}</table></td></tr></table>`;
   };
   // The receipt: number and date, each line, tax and total, who and what it was for.
   const receipt = () => {
@@ -231,7 +232,10 @@ ${blocks}
       case "button": { const u = cleanUrl(fillPlain(b.url, vals)); return u ? `${fillPlain(b.text, vals)}: ${u}\n` : ""; }
       case "video": return b.url ? `${fillPlain(b.text, vals)}: ${b.url}\n` : "";
       case "image": return b.alt ? `[${fillPlain(b.alt, vals)}]\n` : "";
-      case "details": return detailRows(vals, data, b).map(([k, v]) => `${k}: ${v}`).join("\n") + "\n";
+      case "details": {
+        const rows = detailRows(vals, data, b);
+        return rows.length ? [b.headings?.title, ...rows.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join("\n") + "\n" : "\n";
+      }
       case "receipt": {
         const L = receiptLines(data.receipt, vals, brand);
         if (!L) return "";
