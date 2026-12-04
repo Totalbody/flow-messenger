@@ -125,13 +125,19 @@ function shell() {
     <aside class="side">
       <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b><small>Patient emails from Cliniko</small></span></div>
       <label class="clinicpick" ${S.clinics.length ? "" : "hidden"}><span>Clinic</span><select data-act="clinic">${S.clinics.map((c) => `<option value="${c.id}"${String(c.id) === String(S.cid) ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
-      <nav class="nav" id="nav">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
+      <nav class="nav" id="nav" aria-label="App navigation">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
       <div class="grow"></div>
       <div class="foot nav"><a href="#/add" data-nav="add">${I.plus}Add a clinic</a><a href="#" data-act="signout">${I.out}Sign out</a></div>
     </aside>
     <main class="main" id="page"></main></div>`;
 }
-function setNav(k) { $$("#nav a, .foot a[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === k)); document.body.classList.remove("menu-open"); }
+function setNav(k) {
+  $$("#nav a, .foot a[data-nav]").forEach((a) => {
+    if (a.dataset.nav === k) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  document.body.classList.remove("menu-open");
+}
 
 function route() {
   const h = location.hash.replace(/^#\/?/, "") || "overview";
