@@ -162,7 +162,12 @@ function cleanBlock(b) {
     case "image": return { t: "image", src: cleanImage(b.src), alt: str(b.alt, 200), url: cleanUrl(b.url), width: clampInt(b.width, 20, 100, 100), align: b.align === "left" ? "left" : "center" };
     case "video": return { t: "video", url: cleanUrl(b.url).startsWith("http") ? cleanUrl(b.url) : "", text: str(b.text, 60) || "Watch the video" };
     case "spacer": return { t: "spacer", size: clampInt(b.size, 8, 64, 20) };
-    case "details": return b.type ? { t: "details", type: true } : { t: "details" };
+    case "details": {
+      const headings = Object.fromEntries(["title", "practitioner", "location", "parking", "access"]
+        .map((key) => [key, str(b.headings?.[key], 60).trim().replace(/\s+/g, " ")])
+        .filter(([, value]) => value));
+      return { t: "details", ...(b.type ? { type: true } : {}), ...(Object.keys(headings).length ? { headings } : {}) };
+    }
     case "receipt": return { t: "receipt" };
     default: return { t: b.t };
   }
