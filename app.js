@@ -100,7 +100,7 @@ function gate(msg = "") {
   $("#root").innerHTML = `<div class="gate"><form class="card stack" data-form="signin">
     <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b></span></div>
     <label class="f"><span>Admin password</span><input type="password" name="secret" autocomplete="current-password" autofocus required></label>
-    <button type="submit">Sign in</button><p class="small err">${esc(msg)}</p></form></div>`;
+    <button type="submit">Sign in</button><a class="small" href="/product/index.html">Explore Flow Messenger</a><p class="small err">${esc(msg)}</p></form></div>`;
 }
 function signOut(msg) { S.secret = ""; sessionStorage.removeItem("fm_secret"); S.dirty = false; gate(msg); }
 
@@ -192,6 +192,14 @@ async function overview() {
       ${kpi("click", "Clicked", pct(t.clicked, t.sent), `${t.clicked} clicked a link`)}
       ${kpi("clock", "Coming up", d.pending, "scheduled to send")}
       ${kpi("stop", "Not sent", t.skipped, top1 ? esc(top1.reason) : "nothing held back")}
+    </div>
+    <div class="card">
+      <div class="ch"><h2>Make patient emails your own</h2><a class="small" href="/product/index.html">Product overview</a></div>
+      <div class="email-setup">
+        <a href="#/branding"><b>Customise your emails</b><span>Add your clinic logo, colours and fonts.</span></a>
+        <a href="#/messages"><b>Choose when they send</b><span>Edit wording, send yourself a test or set the timing.</span></a>
+        <a href="#/settings"><b>Set your reply inbox</b><span>${s.sender.replyTo || s.brand.email ? `Replies go to ${esc(s.sender.replyTo || s.brand.email)}.` : "Add the clinic mailbox where your team handles patient replies."}</span></a>
+      </div>
     </div>
     <div class="cols">
       <div class="card"><div class="ch"><h2>Emails per ${S.days > 90 ? "week" : "day"}</h2><div class="legend"><span><b style="background:#CFE2D6"></b>Sent</span><span><b style="background:var(--accent)"></b>Opened</span></div></div>${chart(d.daily)}
@@ -622,7 +630,7 @@ function drawSettings() {
       <label class="f"><span>Test address</span><input type="email" data-o="set" data-k="testEmail" value="${esc(s.testEmail)}" placeholder="you@yourclinic.co.nz"></label>
       <div class="grid2"><label class="f"><span>From name <em>blank = clinic name</em></span><input data-o="set" data-k="sender.fromName" value="${esc(s.sender.fromName)}" maxlength="80"></label>
       <label class="f"><span>Replies go to</span><input type="email" data-o="set" data-k="sender.replyTo" value="${esc(s.sender.replyTo)}" placeholder="reception@yourclinic.co.nz"></label></div>
-      <p class="hint">Emails come from <b>${esc(m.fromEmail || "the sending address")}</b> with your clinic's name, so patients see who they're from and replies come to you.</p></div></div>
+      <p class="hint">Emails are sent from <b>${esc(m.fromEmail || "the sending address")}</b>. Set “Replies go to” to your reception or shared clinic mailbox. If you leave it blank, replies use the email in Branding, or the sending address if neither is set.</p></div></div>
     <div class="card"><h2>Quiet hours</h2><div class="inline">Don't send between <select data-o="set" data-k="quiet.from" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.from)).join("")}</select> and <select data-o="set" data-k="quiet.to" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.to)).join("")}</select></div>
       <p class="hint" style="margin-top:8px">Clinic time (${esc(tz())}). Anything due overnight waits for the morning.</p></div>
     <div class="card"><h2>Locations</h2>${L?.locations?.length ? `<div class="stack">${L.locations.map((l) => `<div class="locrow"><div class="lochead"><b>${esc(l.name)}</b> <span class="muted small">${esc(l.address)}</span></div><div class="grid2">

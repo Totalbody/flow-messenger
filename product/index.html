@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Patient emails for clinics, including appointment reminders, confirmations, cancellations and receipts.">
+<title>Flow Messenger | Patient emails for clinics</title>
+<style>
+:root{--ink:#16253b;--muted:#4c6070;--teal:#006b5c;--lime:#daf9a2;--line:#dde8e6;--pale:#f2f8f7;--paper:#fff}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font:16px/1.58 'Aptos','Segoe UI',system-ui,sans-serif;color:var(--ink)}a{color:inherit}button,input{font:inherit}button{cursor:pointer}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #147d70;outline-offset:4px}.wrap{width:min(1200px,calc(100% - 72px));margin:auto}.mast{background:#fff;border-bottom:1px solid var(--line)}.bar{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:76px}.brand{display:inline-flex;gap:10px;align-items:center;text-decoration:none;font-size:19px;letter-spacing:-.04em;font-weight:770;white-space:nowrap}.mark{position:relative;width:35px;height:35px;display:inline-block;border-radius:11px;background:var(--teal);flex:none}.mark:before,.mark:after{content:"";position:absolute;height:6px;background:var(--lime);border-radius:10px;transform:rotate(-24deg);left:8px;width:19px;top:12px}.mark:after{width:13px;top:20px;left:12px}.nav{display:flex;gap:29px}.nav a,.foot a{text-decoration:none}.nav a:hover,.foot a:hover{text-decoration:underline}.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;text-decoration:none;border-radius:10px;padding:11px 19px;font-size:15px;line-height:1.4;font-weight:720;background:var(--teal);color:#fff}.btn[hidden]{display:none}.btn:hover{background:#005548}.btn.alt{color:var(--ink);background:white;border-color:#cbdad9}.btn.alt:hover{background:var(--pale)}.hero{background:radial-gradient(ellipse at 80% 40%,#d5eee7,transparent 62%),#f4faf8;padding:78px 0}.hero-grid{display:grid;grid-template-columns:.85fr 1.15fr;align-items:center;gap:52px}.eyebrow{color:var(--teal);font-size:14px;letter-spacing:.115em;text-transform:uppercase;font-weight:780;margin:0 0 12px}.hero h1,h2,h3,p{margin-top:0}h1{font-size:clamp(48px,5.1vw,75px);line-height:1.01;letter-spacing:-.073em;margin-bottom:23px}.accent{color:var(--teal)}.lead{font-size:19px;color:var(--muted);max-width:44ch;margin-bottom:28px}.actions{display:flex;gap:10px;flex-wrap:wrap}.demo{background:#fff;border:1px solid #c8dcd7;border-radius:18px;overflow:hidden;box-shadow:0 22px 65px #164f4226}.demo-head{display:flex;justify-content:space-between;align-items:center;padding:14px 17px;border-bottom:1px solid var(--line);font-weight:740;font-size:14px}.demo-head .brand{font-size:15px}.demo-head .mark{width:25px;height:25px;border-radius:8px}.demo-head .mark:before{width:14px;left:5px;top:8px;height:4px}.demo-head .mark:after{width:10px;left:8px;top:14px;height:4px}.badge{border-radius:20px;padding:3px 9px;background:#ecf6f1;color:#234f44;font-size:12px;font-weight:700}.inbox{display:grid;grid-template-columns:38% 62%}.threads{background:#f9fcfb;border-right:1px solid var(--line);padding:13px 8px}.threads h3{font-size:14px;margin:0 0 7px 8px}.thread{display:flex;width:100%;text-align:left;align-items:center;gap:8px;border:1px solid transparent;background:transparent;border-radius:8px;color:var(--ink);padding:9px 7px;line-height:1.25}.thread[aria-pressed=true]{background:#e6f3ee;border-color:#cee5db}.thread:hover{background:#eff6f4}.avatar{width:31px;height:31px;display:grid;place-items:center;flex:none;border-radius:50%;background:#d4eae3;color:#065f50;font-weight:750;font-size:11px}.thread:nth-of-type(2) .avatar{background:#eae5ff;color:#514283}.thread:nth-of-type(3) .avatar{background:#fce8cd;color:#77521d}.thread strong,.thread small{display:block}.thread strong{font-size:13px}.thread small,.room small,.bubbles time{font-size:12px;color:var(--muted)}.room{min-width:0;display:flex;flex-direction:column}.room-head{border-bottom:1px solid var(--line);padding:11px 14px;font-size:14px;font-weight:750}.room-head small{display:block;font-weight:500}.bubbles{height:211px;padding:12px 13px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;overflow:auto;font-size:13px}.bubbles time{align-self:center}.bubble{max-width:92%;padding:7px 10px;border-radius:10px 10px 10px 3px;background:#eef4f4;margin:0;overflow-wrap:anywhere}.bubble.out{align-self:flex-end;border-radius:10px 10px 3px 10px;background:#dcf1e8}.compose{padding:9px 10px;border-top:1px solid var(--line);display:flex;gap:6px}.compose input{min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12px}.compose .btn{padding:6px 9px;font-size:12px;border-radius:7px}.demo-note{margin:11px 0 0;text-align:center;color:var(--muted);font-size:13px}.section{padding:78px 0}h2{font-size:clamp(34px,4.4vw,54px);letter-spacing:-.059em;line-height:1.08;margin-bottom:13px}.sub{color:var(--muted);max-width:60ch;margin-bottom:28px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{border:1px solid var(--line);border-radius:15px;padding:25px;background:#fff}.card h3{font-size:21px;letter-spacing:-.033em;margin:13px 0 7px}.card p{color:var(--muted);margin:0}.glyph{display:grid;place-items:center;width:43px;height:43px;background:#e2f2eb;color:var(--teal);border-radius:11px;font-size:24px}.pricing{background:var(--pale)}.pricing-head{display:flex;justify-content:space-between;align-items:end;gap:18px;margin-bottom:26px}.pricing-head .sub{margin-bottom:0}.switch{display:flex;align-items:center;border-radius:10px;background:#e1ede9;padding:4px;gap:3px}.switch button{border:0;background:transparent;color:var(--ink);padding:7px 11px;border-radius:7px;font-size:14px;white-space:nowrap}.switch button[aria-pressed=true]{background:white;font-weight:750;box-shadow:0 1px 4px #17352c18}.plan{display:flex;flex-direction:column}.plan h3{margin-top:0}.plan.featured{border:2px solid var(--teal);padding:24px}.plan .price{font-size:46px;color:var(--ink);letter-spacing:-.055em;font-weight:800;margin-top:12px}.price small{font-size:14px;font-weight:550;letter-spacing:0;color:var(--muted)}.plan .billing{font-size:13px}.plan ul{padding-left:20px;margin:18px 0 22px}.plan li{margin:4px 0}.plan .btn{align-self:start;margin-top:auto}.privacy-grid{display:grid;grid-template-columns:.85fr 1.15fr;gap:56px}.details{border-bottom:1px solid var(--line);padding:12px 0}.details:first-child{border-top:1px solid var(--line)}summary{cursor:pointer;font-weight:730}.details p{margin:9px 0 0;color:var(--muted)}.more{font-weight:750;color:var(--teal)}.foot{background:#132c33;color:#eef8f5;padding:28px 0}.foot .bar{min-height:0;flex-wrap:wrap}.foot .brand{color:white}.foot p{font-size:14px;margin:0}.foot a{font-size:14px}.foot .brand{font-size:19px}dialog{width:min(460px,calc(100% - 30px));padding:27px;border:1px solid var(--line);border-radius:15px;color:var(--ink)}dialog::backdrop{background:#132c3380}dialog h2{font-size:32px}
+@media(max-width:1050px){.hero-grid{gap:28px}.thread .avatar{display:none}}@media(max-width:780px){.wrap{width:calc(100% - 36px)}.nav{display:none}.hero-grid,.privacy-grid{grid-template-columns:1fr;gap:28px}.hero,.section{padding:54px 0}.cards{grid-template-columns:1fr}.pricing-head{align-items:start;flex-direction:column}.thread .avatar{display:grid}}@media(max-width:420px){.thread .avatar{display:none}.bar .btn{padding:8px 10px}.brand{font-size:17px}.hero h1{font-size:45px}.demo-head{padding-inline:9px}}
+ .email-preview{border:1px solid #c8dcd7;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 22px 65px #164f4226}.mail{padding:clamp(20px,4vw,45px)}.mail h2{font-size:clamp(30px,4vw,48px)}.mail>.eyebrow{margin-bottom:14px}.appointment{background:#eaf5ef;border-radius:12px;padding:14px 18px;margin:18px 0}.mail-footer{margin:0;color:var(--muted);font-size:14px}.inbox-section{background:#fff;border-top:1px solid var(--line)}.inbox-section .sub{margin-bottom:0}
+</style>
+</head>
+<body>
+<header class="mast"><div class="wrap bar"><a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Flow Messenger</a><nav class="nav" aria-label="Main navigation"><a href="#features">Email features</a><a href="#demo">Inbox concept</a><a href="#pricing">Pricing</a><a href="#privacy">Privacy</a></nav><a class="btn" href="/" data-app-link>Open app</a></div></header>
+<main id="top">
+<section class="hero"><div class="wrap hero-grid">
+<div><p class="eyebrow">Patient emails for Cliniko clinics</p><h1>Your clinic emails, <span class="accent">on your schedule.</span></h1><p class="lead">Make confirmations, reminders, cancellation emails and receipts look like they came from your clinic. Choose when they send and receive replies in your clinic’s own inbox.</p><div class="actions"><a class="btn" href="#features">Explore email features</a><a class="btn alt" href="#pricing">See plans</a></div></div>
+<div class="email-preview" aria-label="Example branded appointment reminder">
+<div class="demo-head"><strong>Appointment reminder</strong><span class="badge">Email preview</span></div>
+<div class="mail"><p class="eyebrow">Harbour Clinic</p><h2>See you tomorrow, Jamie.</h2><p>Here are the details for your upcoming appointment.</p><div class="appointment"><strong>Physiotherapy appointment</strong><br>Friday at 10:30 am · Harbour Clinic</div><p class="mail-footer">Need to change your appointment? Reply to this email and our reception team can help.</p></div>
+</div>
+</div></section>
+<section id="features" class="section"><div class="wrap"><p class="eyebrow">Available today</p><h2>Your branding. Your timing. Your inbox.</h2><p class="sub">Set up the emails your clinic sends when patients book, when an appointment is coming up, when it’s cancelled or when an invoice is paid.</p><div class="cards">
+<article class="card"><span class="glyph" aria-hidden="true">✎</span><h3>Customise every email</h3><p>Add your logo, colours and fonts. Edit the subject and wording, add booking buttons and appointment details, then preview it or send yourself a test.</p></article>
+<article class="card"><span class="glyph" aria-hidden="true">◷</span><h3>Choose when it sends</h3><p>Send a confirmation as soon as a booking is picked up, or choose a delay. Set reminders a few hours before a visit, or pick a day and time, such as 10 am the day before.</p></article>
+<article class="card"><span class="glyph" aria-hidden="true">▤</span><h3>Replies go to your inbox</h3><p>Set the Reply-To address to your reception or shared clinic mailbox. When patients hit Reply, the email goes to that address and your team can answer from the inbox they already use.</p></article>
+</div></div></section>
+<section class="section inbox-section"><div class="wrap hero-grid"><div><p class="eyebrow">Concept preview</p><h2>A shared inbox inside Flow Messenger.</h2><p class="sub">Try an email-first workflow. A patient replies to an appointment reminder and reception picks up the conversation in a shared Flow Messenger inbox. Two-way SMS could use the same inbox once a messaging provider is connected.</p></div>
+<div id="demo"><div class="demo" aria-label="Shared email inbox concept preview">
+<div class="demo-head"><span class="brand"><span class="mark" aria-hidden="true"></span>Shared inbox</span><span class="badge">Concept preview</span></div>
+<div class="inbox"><div class="threads"><h3>Conversations</h3>
+<button class="thread" data-thread="0" aria-pressed="true"><span class="avatar" aria-hidden="true">JT</span><span><strong>Jamie Taylor</strong><small>Reschedule</small></span></button>
+<button class="thread" data-thread="1" aria-pressed="false"><span class="avatar" aria-hidden="true">MP</span><span><strong>Morgan Patel</strong><small>Appointment prep</small></span></button>
+<button class="thread" data-thread="2" aria-pressed="false"><span class="avatar" aria-hidden="true">AR</span><span><strong>Alex Reed</strong><small>Reminder</small></span></button>
+</div><div class="room"><div class="room-head"><span id="person">Jamie Taylor</span><small id="topic">Appointment change · Reception</small></div><div class="bubbles" id="messages" aria-live="polite"></div><form class="compose"><input aria-label="Sample reply" placeholder="Write a sample reply…" maxlength="240" required><button class="btn" type="submit">Send test</button></form></div></div>
+</div><p class="demo-note">Explore a proposed inbox for patient email replies. Test replies stay in this page.</p></div>
+</div></section>
+<section id="pricing" class="section pricing"><div class="wrap"><p class="eyebrow">Proposed pricing · NZD</p><div class="pricing-head"><div><h2>Find a plan for your clinic.</h2><p class="sub">Per month in NZD, excluding GST. Annual billing includes two months at no extra cost. These proposed plans cover email features. The shared inbox is a concept preview.</p></div><div class="switch" role="group" aria-label="Billing period"><button data-year="false" aria-pressed="true">Monthly</button><button data-year="true" aria-pressed="false">Yearly</button></div></div><div class="cards">
+<article class="card plan" data-rate="39"><h3>Starter</h3><p>For a small reception team.</p><p class="price"><span>$39</span><small> / month</small></p><p class="billing">NZ$39 billed monthly</p><ul><li>1 clinic location</li><li>Up to 3 team members</li><li>Appointment emails and receipts</li></ul><button class="btn alt" data-plan="Starter">View Starter</button></article>
+<article class="card plan featured" data-rate="79"><h3>Clinic</h3><p>For a busy clinic with shared reception.</p><p class="price"><span>$79</span><small> / month</small></p><p class="billing">NZ$79 billed monthly</p><ul><li>1 clinic location</li><li>Up to 10 team members</li><li>Appointment emails and receipts for a larger team</li></ul><button class="btn" data-plan="Clinic">View Clinic</button></article>
+<article class="card plan" data-rate="149"><h3>Multi-site</h3><p>For teams working across locations.</p><p class="price"><span>$149</span><small> / month</small></p><p class="billing">NZ$149 billed monthly</p><ul><li>Up to 5 clinic locations</li><li>Up to 25 team members</li><li>Appointment emails and receipts across locations</li></ul><button class="btn alt" data-plan="Multi-site">View Multi-site</button></article>
+</div></div></section>
+<section id="privacy" class="section"><div class="wrap privacy-grid"><div><p class="eyebrow">Privacy · Draft for review</p><h2>How patient information is handled.</h2><p class="sub">The Flow Forms privacy policy provides the starting point for Flow Messenger. The full source policy describes the practices of Flow Forms, provided by Kotahi Health Limited (NZBN 9429054012288).</p><a class="more" href="https://flowforms.nz/privacy">Read the full Flow Forms privacy policy</a></div>
+<div>
+<details class="details" open><summary>Who is responsible for patient information?</summary><p>Flow Forms’ policy says each clinic is responsible for its patients’ information under the New Zealand Privacy Act 2020 and Health Information Privacy Code 2020. Flow Forms processes it on the clinic’s behalf. Confirm the same arrangement for Flow Messenger before launch.</p></details>
+<details class="details"><summary>What is collected and how is it used?</summary><p>The draft needs to cover staff accounts, clinic settings, patient contact details, message content, attachments and delivery logs. The Flow Forms policy limits use to delivering and supporting its service and rules out sale, advertising use and training on patient information.</p></details>
+<details class="details"><summary>Who processes the data, and where?</summary><p>Flow Forms names Vercel, Supabase, Cliniko, Resend, Google, Stripe and Recoup in its own policy. Flow Messenger needs a confirmed list of providers, including any messaging carrier, what each can access, and where they process data. Overseas disclosures should be addressed under Information Privacy Principle 12.</p></details>
+<details class="details"><summary>How are messages protected and retained?</summary><p>Confirm encryption, clinic access permissions, sign-in, cookies, retention and deletion for messages, logs and backups. Flow Forms’ 14-day provision is for intake forms awaiting review. The retention period for Messenger conversations is to be confirmed.</p></details>
+<details class="details"><summary>How do access, corrections and breaches work?</summary><p>Flow Forms directs patients to their clinic for access or corrections and staff to support@flowforms.nz. It also describes complaints to the Office of the Privacy Commissioner, notifying clinics of breaches, and informing clinic owners of material policy changes. Confirm the contact and procedures for Flow Messenger.</p></details>
+</div></div></section>
+</main>
+<footer class="foot"><div class="wrap bar"><a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Flow Messenger</a><p>Website mockup · Proposed subscription plans</p><a href="#privacy">Privacy draft</a></div></footer>
+<dialog id="plan-dialog"><h2 id="plan-title"></h2><p id="plan-description"></p><form method="dialog"><button class="btn">Back to plans</button></form></dialog>
+<script>
+if (location.pathname === '/') document.querySelector('[data-app-link]').hidden = true;
+
+const conversations = [
+  {name:'Jamie Taylor', topic:'Appointment change · Reception', replies:[[false,'Hi, could I move my Thursday appointment to Friday?'],[true,'Of course. We have a 10:30 am slot on Friday. Would that suit?'],[false,'Yes, 10:30 works. Thank you!']]},
+  {name:'Morgan Patel', topic:'Appointment prep · Reception', replies:[[false,'Is there anything I should bring to my first appointment?'],[true,'Please bring any referral notes and comfortable clothing.']]},
+  {name:'Alex Reed', topic:'Appointment reminder · Reception', replies:[[true,'A reminder that your appointment is tomorrow at 9:00 am. Please reply if you need to reschedule.'],[false,'Thanks, I’ll be there.']]}
+];
+let active = 0;
+const threads = [...document.querySelectorAll('.thread')];
+const messages = document.querySelector('#messages');
+function drawConversation(){
+  const conversation = conversations[active];
+  document.querySelector('#person').textContent = conversation.name;
+  document.querySelector('#topic').textContent = conversation.topic;
+  threads.forEach((thread,index) => thread.setAttribute('aria-pressed', index === active));
+  const label = document.createElement('time');
+  label.textContent = 'Today';
+  messages.replaceChildren(label);
+  conversation.replies.forEach(([out, text]) => {
+    const bubble = document.createElement('p');
+    bubble.className = out ? 'bubble out' : 'bubble';
+    bubble.textContent = text;
+    messages.append(bubble);
+  });
+  messages.scrollTop = messages.scrollHeight;
+}
+threads.forEach((thread,index) => thread.addEventListener('click', () => {
+  active = index;
+  drawConversation();
+}));
+document.querySelector('.compose').addEventListener('submit', event => {
+  event.preventDefault();
+  const field = event.currentTarget.querySelector('input');
+  if (!field.value.trim()) return;
+  conversations[active].replies.push([true,field.value.trim()]);
+  field.value = '';
+  drawConversation();
+  field.focus();
+});
+drawConversation();
+const switches = [...document.querySelectorAll('[data-year]')];
+const plans = [...document.querySelectorAll('[data-rate]')];
+const dialog = document.querySelector('#plan-dialog');
+switches.forEach(button => button.addEventListener('click', () => {
+  const yearly = button.dataset.year === 'true';
+  switches.forEach(option => option.setAttribute('aria-pressed', option === button));
+  plans.forEach(plan => {
+    const rate = Number(plan.dataset.rate);
+    const total = rate * 10;
+    plan.querySelector('.price span').textContent = yearly ? '$' + (total / 12).toFixed(2) : '$' + rate;
+    plan.querySelector('.billing').textContent = yearly ? 'NZ$' + total.toLocaleString('en-NZ') + ' billed yearly' : 'NZ$' + rate + ' billed monthly';
+  });
+}));
+document.querySelectorAll('[data-plan]').forEach(button => button.addEventListener('click', () => {
+  const billing = button.closest('.plan').querySelector('.billing').textContent;
+  document.querySelector('#plan-title').textContent = button.dataset.plan;
+  document.querySelector('#plan-description').textContent = billing + ', excluding GST. This plan is a proposal for review. Subscriptions will be available once plans are confirmed.';
+  dialog.showModal();
+}));
+</script>
+</body>
+</html>
