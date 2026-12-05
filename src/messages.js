@@ -12,6 +12,7 @@ export const TRIGGERS = {
   dna:       { label: "When a patient doesn't arrive" },
   lapsed:    { label: "When a patient hasn't been back" },
   paid:      { label: "When an invoice is paid" },
+  campaign:  { label: "Marketing draft" },
 };
 
 // Cliniko's own cancellation reasons (its API sends the code). "none" = no reason given.
@@ -202,7 +203,7 @@ export function normaliseRule(r, fallback) {
   return {
     id: String(r?.id || base.id || ""),
     name: str(r?.name ?? base.name, 80) || "Message",
-    on: !!(r?.on ?? base.on),
+    on: trigger !== "campaign" && !!(r?.on ?? base.on),
     trigger,
     timing: cleanTiming(trigger, r?.timing || (trigger === base.trigger ? base.timing : {})),
     who: {
@@ -217,7 +218,7 @@ export function normaliseRule(r, fallback) {
     options: {
       skipIfWelcomed: !!opt.skipIfWelcomed,
       skipIfRebooked: !!opt.skipIfRebooked,
-      marketing: trigger !== "paid" && !!opt.marketing,
+      marketing: trigger === "campaign" || (trigger !== "paid" && !!opt.marketing),
       ...(trigger === "paid" ? { pdf: opt.pdf !== false } : {}),
     },
     content: {
@@ -258,7 +259,16 @@ export function newMessageId() {
 }
 
 // A blank rule for "+ New message", started from the built-in for that trigger.
-export function starterFor(trigger) {
+export function starterFor(trigger, format) {
+  if (trigger === "campaign") {
+    const offer = format === "offer";
+    const name = offer ? "Special offer" : "Newsletter";
+    return normaliseRule({
+      id: newMessageId(), trigger, name,
+      content: { subject: offer ? "A special offer from {clinic}" : "News from {clinic}",
+        blocks: [H(name), T(offer ? "Add the offer details and expiry date here." : "Share your clinic news and updates here.")] },
+    });
+  }
   const b = BUILTINS.find((m) => m.trigger === trigger) || BUILTINS[1];
   return normaliseRule({ ...b, id: newMessageId(), name: "New message", on: false, trigger }, b);
 }

@@ -40,7 +40,7 @@ function sample(rule, clinic, s, now = new Date()) {
   };
   const l = locationFor(s, d);
   if (rule.trigger === "paid") d.receipt = sampleReceipt(clinic, s, start, now);
-  return { ...d, ...l, parking: l.parking || (businessId ? "" : "Free parking outside"), bookingUrl: bookingUrlFor(s, d) };
+  return { ...d, ...l, parking: l.parking || (businessId ? "" : "Free parking outside"), bookingUrl: bookingUrlFor(s, d, { sameAppointment: rule.trigger === "dna" }) };
 }
 // A made-up receipt: two lines, tax at 15%, paid just now.
 function sampleReceipt(clinic, s, start, now) {
@@ -148,7 +148,7 @@ export default async function handler(req, res) {
         const { rows } = await db().query("SELECT email, scope, reason, created_at FROM suppression WHERE clinic_id=$1 ORDER BY created_at DESC LIMIT 500", [clinic.id]);
         return res.json({ rows });
       }
-      if (action === "starter") return res.json({ rule: { ...starterFor(String(req.query.trigger || "booked")), summary: "" } });
+      if (action === "starter") return res.json({ rule: { ...starterFor(String(req.query.trigger || "booked"), req.query.format), summary: "" } });
       return res.status(400).json({ error: "Unknown action." });
     }
     if (req.method !== "POST") return res.status(405).end();

@@ -118,14 +118,14 @@ async function boot() {
 }
 
 /* ---------- shell + router ---------- */
-const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]];
+const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["marketing", "Marketing"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]];
 function shell() {
   $("#root").innerHTML = `<div class="shell">
     <button class="burger" data-act="menu" aria-label="Menu">${I.menu}</button>
     <aside class="side">
       <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b><small>Patient emails from Cliniko</small></span></div>
       <label class="clinicpick" ${S.clinics.length ? "" : "hidden"}><span>Clinic</span><select data-act="clinic">${S.clinics.map((c) => `<option value="${c.id}"${String(c.id) === String(S.cid) ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
-      <nav class="nav" id="nav" aria-label="App navigation">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
+      <nav class="nav" id="nav" aria-label="App navigation">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${k === "marketing" ? I.send : I[k]}${l}</a>`).join("")}</nav>
       <div class="grow"></div>
       <div class="foot nav"><a href="#/add" data-nav="add">${I.plus}Add a clinic</a><a href="#" data-act="signout">${I.out}Sign out</a></div>
     </aside>
@@ -148,7 +148,7 @@ function route() {
   const [page, sub] = h.split("/");
   if (!clinic() && page !== "add") { location.hash = "#/add"; return; }
   setNav(page);
-  const run = { overview, messages: sub ? () => editor(sub) : messages, branding, activity, settings, add: addClinic }[page] || overview;
+  const run = { overview, messages: sub ? () => editor(sub) : messages, marketing: sub ? () => editor(sub, true) : marketing, branding, activity, settings, add: addClinic }[page] || overview;
   window.scrollTo(0, 0);
   run();
 }
@@ -263,9 +263,9 @@ function chart(daily) {
 /* ---------- messages list ---------- */
 const GROUPS = [["Around appointments", ["booked", "before", "after"]], ["When plans change", ["cancelled", "dna"]], ["Bringing patients back", ["lapsed"]], ["Payments", ["paid"]]];
 async function messages() {
-  const c = clinic(), list = c.settings.messages;
+  const c = clinic(), list = c.settings.messages.filter((message) => message.trigger !== "campaign");
   const menu = `<div class="menu"><button data-act="newmenu">${I.plus}New message</button><div class="pop" hidden id="newpop">
-    ${Object.entries(S.meta.triggers).map(([k, v]) => `<button data-act="new" data-trigger="${k}">${triIcon(k).replace('class="ic"', 'class="ic" style="width:30px;height:30px"')}<span>${esc(v.label)}</span></button>`).join("")}</div></div>`;
+    ${Object.entries(S.meta.triggers).filter(([k]) => k !== "campaign").map(([k, v]) => `<button data-act="new" data-trigger="${k}">${triIcon(k).replace('class="ic"', 'class="ic" style="width:30px;height:30px"')}<span>${esc(v.label)}</span></button>`).join("")}</div></div>`;
   const io = `<button class="ghost" data-act="export" title="Save every message, the branding and the location details as a file">${I.download}Export</button>
     <label class="btn ghost" title="Load messages from a file exported from Flow Messenger">${I.upload}Import<input type="file" accept="application/json,.json" data-import="1" hidden></label>`;
   page(pageHead("Messages", "The emails Flow Messenger sends by itself, and when. Switch them on and off, or open one to change who gets it and what it says.", io + menu) + banners() + `<div id="imp"></div><div class="message-summary"><span><b>${list.filter(m=>m.on).length}</b> active</span><span><b>${list.filter(m=>!m.on).length}</b> inactive</span></div><div id="ml"></div>`);
@@ -287,6 +287,13 @@ async function messages() {
       }).join("")}</div>`;
     }).join("");
   }
+}
+
+function marketing() {
+  const drafts = clinic().settings.messages.filter((message) => message.trigger === "campaign");
+  const actions = `<button class="ghost" data-act="newcampaign" data-format="offer">${I.plus}Special offer</button><button data-act="newcampaign" data-format="newsletter">${I.plus}Newsletter</button>`;
+  page(pageHead("Marketing", "Create branded newsletters and special offers, then send a test to your own inbox.", actions)
+    + `<div class="card"><h2>Drafts</h2>${drafts.length ? `<div class="list">${drafts.map((draft) => `<div class="li"><div class="t"><b>${esc(draft.name)}</b><div>${esc(draft.content.subject)}</div></div><a class="btn ghost" href="#/marketing/${encodeURIComponent(draft.id)}">Edit</a></div>`).join("")}</div>` : '<p class="empty">No drafts yet. Start with a newsletter or special offer.</p>'}</div>`);
 }
 
 /* ---------- import / export ---------- */
@@ -347,46 +354,49 @@ async function doImport() {
 
 /* ---------- message editor ---------- */
 const DEF_TIMING = { booked: { delayMins: 0 }, before: { mode: "day", days: 1, hour: 10 }, after: { mode: "hours", hours: 3 }, cancelled: { delayMins: 60 }, dna: { delayMins: 120 }, lapsed: { weeks: 8, hour: 10 }, paid: { delayMins: 0 } };
-async function editor(id) {
+async function editor(id, campaign = false) {
   id = decodeURIComponent(id);
   const c = clinic();
   let rule;
   if (id === "new") {
-    const trig = S.ui.newTrigger || "booked";
-    rule = (await api("starter", { params: { id: S.cid, trigger: trig } }).catch(fail))?.rule;
+    const trig = campaign ? "campaign" : S.ui.newTrigger || "booked";
+    rule = (await api("starter", { params: { id: S.cid, trigger: trig, ...(campaign ? { format: S.ui.campaignFormat || "newsletter" } : {}) } }).catch(fail))?.rule;
     if (!rule) return;
     rule.isNew = true; // only asks "leave without saving?" once something has been changed
   } else rule = clone(c.settings.messages.find((m) => m.id === id) || {});
-  if (!rule.id) { page(pageHead("Message not found") + `<a href="#/messages">Back to messages</a>`); return; }
+  if (!rule.id || campaign !== (rule.trigger === "campaign")) { page(pageHead("Message not found") + `<a href="#/${campaign ? "marketing" : "messages"}">Go back</a>`); return; }
   S.edit = rule;
   S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", reasonPick: rule.who.reasons?.length ? "only" : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, editorTab: "design", view: S.ui.view || "desktop" };
   drawEditor();
-  loadLists().then(() => { if (S.edit === rule) { drawEditor(); } });
+  if (!campaign) loadLists().then(() => { if (S.edit === rule) { drawEditor(); } });
   loadAssets().catch(() => {});
 }
 function drawEditor() {
   const r = S.edit, builtin = S.meta.builtins.some((b) => b.id === r.id);
   const focusId = document.activeElement?.id;
   const tab = S.ui.editorTab || "design";
-  const tabs = [["design","Design"],["audience","Audience"],["timing","Timing"]];
-  page(`<div class="top"><div><a href="#/messages" class="small">${I.back.replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} Messages</a><h1 style="margin-top:6px">${esc(r.name || "Message")}</h1><p class="sub">${esc(S.meta.triggers[r.trigger].label)}${builtin ? " · built-in message" : ""}</p></div>
-    <div class="acts"><label class="check" style="align-items:center"><span class="sw"><input type="checkbox" data-o="edit" data-k="on"${r.on ? " checked" : ""}><i></i></span>${r.on ? "On" : "Off"}</label></div></div>
-    ${banners()}
+  const campaign = r.trigger === "campaign";
+  const tabs = campaign ? [["design", "Design"]] : [["design","Design"],["audience","Audience"],["timing","Timing"]];
+  page(`<div class="top"><div><a href="#/${campaign ? "marketing" : "messages"}" class="small">${I.back.replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} ${campaign ? "Marketing" : "Messages"}</a><h1 style="margin-top:6px">${esc(r.name || "Message")}</h1><p class="sub">${esc(S.meta.triggers[r.trigger].label)}${builtin ? " · built-in message" : ""}</p></div>
+    ${campaign ? "" : `<div class="acts"><label class="check" style="align-items:center"><span class="sw"><input type="checkbox" data-o="edit" data-k="on"${r.on ? " checked" : ""}><i></i></span>${r.on ? "On" : "Off"}</label></div>`}</div>
+    ${campaign ? `<div class="banner info">${I.alert}<div>Draft only. Test emails go to the test address in Settings.</div></div>` : banners()}
     <div class="editor"><div>
       <div class="editor-tabs" role="group" aria-label="Message configuration">${tabs.map(([key,label]) => `<button class="${tab === key ? "on" : ""}" aria-pressed="${tab === key}" data-act="editortab" data-v="${key}">${label}</button>`).join("")}</div>
-      <div class="card" ${tab === "design" ? "hidden" : ""}>
+      ${campaign ? "" : `<div class="card" ${tab === "design" ? "hidden" : ""}>
         <div class="sec"><label class="f"><span>Name <em>only you see this</em></span><input id="e-name" data-o="edit" data-k="name" value="${esc(r.name)}" maxlength="80"></label></div>
         <div class="sec" ${tab !== "timing" ? "hidden" : ""}><h3>When it sends</h3>${whenFields(r)}</div>
         <div class="sec" ${tab !== "audience" ? "hidden" : ""}><h3>Who gets it</h3>${whoFields(r)}</div>
         <div ${tab !== "audience" ? "hidden" : ""}>${optionFields(r)}</div>
-      </div>
+      </div>`}
       <div class="card" ${tab !== "design" ? "hidden" : ""}>
+        ${campaign ? `<div class="sec"><label class="f"><span>Draft name</span><input id="e-name" data-o="edit" data-k="name" value="${esc(r.name)}" maxlength="80"></label></div>` : ""}
+        ${r.trigger === "dna" ? `<div class="sec"><button class="ghost" type="button" data-act="dnafee">Add $60 policy reminder</button><p class="hint">Adds a fee reminder to this email. Use a Booking link button to offer rebooking.</p></div>` : ""}
         <div class="sec"><h3>Subject line</h3>
           <div class="stack"><label class="f"><span>Subject</span><input id="e-subject" data-o="edit" data-k="content.subject" value="${esc(r.content.subject)}" maxlength="200"></label>
           <label class="f"><span>Preview text <em>shows after the subject in most inboxes</em></span><input id="e-pre" data-o="edit" data-k="content.preheader" value="${esc(r.content.preheader)}" maxlength="200"></label>
           ${tagRow()}</div></div>
         <div class="sec"><h3>Email content</h3><div class="blocks">${r.content.blocks.map(blockCard).join("") || `<p class="muted">No content yet — add a heading and some text below.</p>`}</div>
-          <div class="addblk">${[["heading", "Heading"], ["text", "Text"], ["button", "Button"], ["image", "Picture"], ["video", "Video"], ["details", "Appointment details"], ...(r.trigger === "paid" ? [["receipt", "Receipt"]] : []), ["divider", "Line"], ["spacer", "Space"]].map(([t, l]) => `<button data-act="addblock" data-type="${t}">${I[t]}${l}</button>`).join("")}</div></div>
+          <div class="addblk">${[["heading", "Heading"], ["text", "Text"], ["button", "Button"], ["image", "Picture"], ["video", "Video"], ...(!campaign ? [["details", "Appointment details"]] : []), ...(r.trigger === "paid" ? [["receipt", "Receipt"]] : []), ["divider", "Line"], ["spacer", "Space"]].map(([t, l]) => `<button data-act="addblock" data-type="${t}">${I[t]}${l}</button>`).join("")}</div></div>
       </div>
       <div class="savebar"><button data-act="save">${I.check}Save</button><button class="ghost" data-act="testsend">${I.send}Send me a test</button>
         ${builtin ? `<button class="quiet" data-act="restore">Restore the original wording</button>` : r.isNew ? "" : `<button class="danger" data-act="delete">${I.trash}Delete</button>`}
@@ -405,7 +415,7 @@ function delaySel(cur, zeroLabel = "Straight away") {
 }
 function whenFields(r) {
   const t = r.timing;
-  const trig = `<label class="f"><span>Trigger</span><select data-o="edit" data-k="trigger" data-rr="1">${Object.entries(S.meta.triggers).map(([k, v]) => opt(k, v.label, r.trigger)).join("")}</select></label>`;
+  const trig = `<label class="f"><span>Trigger</span><select data-o="edit" data-k="trigger" data-rr="1">${Object.entries(S.meta.triggers).filter(([k]) => k !== "campaign").map(([k, v]) => opt(k, v.label, r.trigger)).join("")}</select></label>`;
   let rest = "";
   if (r.trigger === "booked") rest = `<div class="inline">Send it ${delaySel(t.delayMins)} <span class="muted">after the booking is made</span></div>
     ${r.who.patients === "new" ? `<p class="hint">Goes once per new patient's first booking. If that visit is moved, it isn't sent again.</p>` : `<p class="hint">Also goes again if the appointment is moved to a new time.</p>`}`;
@@ -466,7 +476,8 @@ function optionFields(r) {
 }
 function tagRow(target) {
   const rt = S.meta.receiptTags || [], paid = S.edit?.trigger === "paid";
-  return `<div><span class="hint">Insert a detail — click one to add it where your cursor is:</span><div class="tagrow" style="margin-top:6px">${Object.entries(S.meta.tags).filter(([k]) => paid || !rt.includes(k)).map(([k, v]) => `<button data-act="tag" data-tag="${k}" title="${esc(v)}">{${k}}</button>`).join("")}</div></div>`;
+  const campaignTags = ["first_name", "last_name", "clinic", "clinic_booking_url", "review_url", "website", "phone"];
+  return `<div><span class="hint">Insert a detail — click one to add it where your cursor is:</span><div class="tagrow" style="margin-top:6px">${Object.entries(S.meta.tags).filter(([k]) => S.edit?.trigger === "campaign" ? campaignTags.includes(k) : paid || !rt.includes(k)).map(([k, v]) => `<button data-act="tag" data-tag="${k}" title="${esc(v)}">{${k}}</button>`).join("")}</div></div>`;
 }
 const LABEL = { heading: "Heading", text: "Text", button: "Button", image: "Picture", video: "Video", details: "Appointment details", receipt: "Receipt", divider: "Line", spacer: "Space" };
 function alignSeg(i, cur, opts = [["left", "Left"], ["center", "Centre"]]) { return seg(`content.blocks.${i}.align`, opts, cur, "edit", true); }
@@ -856,6 +867,19 @@ const ACT = {
     afterChange(o, k, el.dataset.rr);
   },
   newmenu() { const p = $("#newpop"); p.hidden = !p.hidden; },
+  newcampaign(el) { S.ui.campaignFormat = el.dataset.format; location.hash = "#/marketing/new"; },
+  dnafee() {
+    const blocks = S.edit.content.blocks;
+    const text = "A $60 fee applies to late cancellations and missed appointments. If you have questions about the fee, please reply to this email.";
+    if (!blocks.some((block) => block.t === "text" && block.text === text)) {
+      const firstButton = blocks.findIndex((block) => block.t === "button");
+      blocks.splice(firstButton < 0 ? blocks.length : firstButton, 0, { t: "text", text, align: "left" });
+    }
+    if (!blocks.some((block) => block.t === "button" && block.url === "{booking_url}")) {
+      blocks.push({ t: "button", text: "Rebook this appointment", url: "{booking_url}", align: "left" });
+    }
+    dirty(); drawEditor();
+  },
   new(el) { S.ui.newTrigger = el.dataset.trigger; location.hash = "#/messages/new"; },
   addblock(el) {
     const t = el.dataset.type, b = { heading: { t, text: "A heading", align: "left" }, text: { t, text: "", align: "left" }, button: { t, text: "Book online", url: "{booking_url}", align: "left" }, image: { t, src: "", alt: "", url: "", width: 100, align: "center" }, video: { t, url: "", text: "Watch the video" }, details: { t }, receipt: { t }, divider: { t }, spacer: { t, size: 20 } }[t];
@@ -890,7 +914,11 @@ const ACT = {
       const wasNew = S.edit.isNew;
       S.edit = clone(clinic().settings.messages.find((m) => m.id === r.id)); S.dirty = false;
       toast("Saved");
-      if (wasNew) { S.route = "messages/" + r.id; history.replaceState(null, "", "#/messages/" + encodeURIComponent(r.id)); }
+      if (wasNew) {
+        const section = r.trigger === "campaign" ? "marketing" : "messages";
+        S.route = section + "/" + r.id;
+        history.replaceState(null, "", "#/" + section + "/" + encodeURIComponent(r.id));
+      }
       drawEditor();
     } catch (er) { fail(er); el.disabled = false; }
   },
@@ -914,7 +942,7 @@ const ACT = {
   async delete() {
     if (!confirm(`Delete "${S.edit.name}"? Anything it has scheduled won't be sent.`)) return;
     const list = clinic().settings.messages.filter((m) => m.id !== S.edit.id);
-    try { const d = await post("settings", { settings: { messages: list } }); refreshClinic(d.clinic); S.dirty = false; toast("Deleted"); location.hash = "#/messages"; } catch (er) { fail(er); }
+    try { const d = await post("settings", { settings: { messages: list } }); refreshClinic(d.clinic); S.dirty = false; toast("Deleted"); location.hash = S.edit.trigger === "campaign" ? "#/marketing" : "#/messages"; } catch (er) { fail(er); }
   },
   emailtheme(el) { const theme = EMAIL_THEMES[Number(el.dataset.v)]; if (!theme) return; const [, , header, buttonShape, corners, logoAlign] = theme; Object.assign(S.brand,{header,buttonShape,corners,logoAlign}); dirty(); drawBranding(); },
   preset(el) { S.brand.colour = el.dataset.c; S.brand.background = el.dataset.bg; S.brand.buttonColour = ""; dirty(); drawBranding(); },
