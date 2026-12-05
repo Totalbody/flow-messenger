@@ -100,23 +100,23 @@ export const settingsOf = (clinic) => normaliseSettings(clinic?.settings || {});
 // The booking link for one visit: the practitioner's own, else the location's,
 // else the clinic's, else the website. Read at send time, so a link changed in
 // Settings reaches emails already waiting to go.
-export function bookingUrlFor(st, d = {}) {
+export function bookingUrlFor(st, d = {}, { sameAppointment = false } = {}) {
   const url = (d.practitionerId && st.practitioners?.[d.practitionerId]?.bookingUrl)
     || (d.businessId && st.locations?.[d.businessId]?.bookingUrl)
     || st.brand?.bookingUrl || st.brand?.website || "";
-  return prefillCliniko(url, d);
+  return prefillCliniko(url, d, sameAppointment);
 }
 
 // A Cliniko online-booking page takes the location, practitioner and type in the
 // address, so the patient lands on "pick a time". Only fills what the link
 // doesn't already say, and only on Cliniko's own booking pages.
-export function prefillCliniko(url, d = {}) {
+export function prefillCliniko(url, d = {}, sameAppointment = false) {
   let u;
   try { u = new URL(url); } catch { return url; }
   if (u.protocol !== "https:" || !/(^|\.)cliniko\.com$/i.test(u.hostname) || !/^\/bookings\/?$/.test(u.pathname)) return url;
   const add = { business_id: d.businessId, practitioner_id: d.practitionerId, appointment_type_id: d.typeId };
   let changed = false;
-  for (const [k, v] of Object.entries(add)) if (v && /^\d{1,25}$/.test(String(v)) && !u.searchParams.has(k)) { u.searchParams.set(k, String(v)); changed = true; }
+  for (const [k, v] of Object.entries(add)) if (v && /^\d{1,25}$/.test(String(v)) && (sameAppointment ? u.searchParams.get(k) !== String(v) : !u.searchParams.has(k))) { u.searchParams.set(k, String(v)); changed = true; }
   return changed ? u.toString() : url;
 }
 

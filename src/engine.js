@@ -313,7 +313,7 @@ async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app }
   const token = app ? tokenFor(rowId) : null;
   const unsub = app ? unsubscribeUrl(app, token) : null;
   const reason = test ? `This is a test from Flow Messenger${toPatient ? `. In live mode it would go to ${toPatient}` : ""}.` : undefined;
-  const full = { ...data, ...locationFor(s, data), clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data) };
+  const full = { ...data, ...locationFor(s, data), clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data, { sameAppointment: rule.trigger === "dna" }) };
   const mail = renderEmail(rule, full, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
   const subject = test ? `[Test] ${mail.subject}` : mail.subject;
   const headers = unsub ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined;

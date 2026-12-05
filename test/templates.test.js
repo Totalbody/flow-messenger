@@ -138,3 +138,12 @@ test("appointment card headings are saved, escaped and shown in emails", () => {
   assert.ok(m.html.includes(">PARKING</div>"));
   assert.ok(m.text.includes("Find us <here>: 12 Example Rd"));
 });
+
+test("missed appointment rebooking can prefill the original visit over preset Cliniko parameters", () => {
+  const s = normaliseSettings({ practitioners: { "1001": { bookingUrl: "https://kowhai.au1.cliniko.com/bookings?appointment_type_id=999" } } });
+  const visit = { practitionerId: "1001", businessId: "2001", typeId: "3001" };
+  const link = new URL(bookingUrlFor(s, visit, { sameAppointment: true }));
+  assert.equal(link.searchParams.get("appointment_type_id"), "3001");
+  assert.equal(link.searchParams.get("practitioner_id"), "1001");
+  assert.equal(link.searchParams.get("business_id"), "2001");
+});
