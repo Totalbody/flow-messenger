@@ -63,3 +63,9 @@ sent, opened and clicked.
 
 ## Tests
 `npm test`
+
+### Self-service signup backend (draft)
+
+The signup API is disabled by default. For an isolated preview, use a separate Supabase Auth project and database with `MESSENGER_SIGNUP=1`, `MESSENGER_AUTH_URL` and a publishable `MESSENGER_AUTH_KEY`. Configure email OTP and authenticator-app MFA there. The API requires a confirmed Supabase email and an authenticated AAL2 session before it accepts a Cliniko key. It returns the visible active locations and practitioners, encrypts the key, sets the Reply-To and starts a 14-day trial in Test mode. Trial sending stops at expiry. Existing administrator-managed clinics keep their current access and sending behaviour.
+
+This backend does not provide the signup screens, account recovery, staff invitations, live Stripe Checkout or subscription renewal. Leave the feature flag disabled until those customer flows and a separate database preview have been exercised end to end.
