@@ -147,7 +147,7 @@
   SENDING built (with a cap per send), which doesn't exist.
 - Inside Flow Forms (owner, 8 Dec: "add flow messenger into flow forms … option b same page? Same
   login etc"). Flow Forms' staff app has a Messenger page that frames this admin app
-  (`/?embed=1`): `EMBED` in `app.js` swaps the side menu for a row of tabs, keeps nothing in browser
+  (`/?embed=1`): `EMBED` in `app.js` shows NO menu at all (Flow Forms' own menu has Messages and Activity and opens each page as `/?embed=1#/<page>`; a first cut with a row of tabs was dropped the same day), tells the page around it which page it is showing ({ flowMessenger: "page", page }) so that menu follows a link clicked in here, keeps nothing in browser
   storage, hides the clinic picker / Add a clinic / Sign out, and gets its sign-in from the page
   around it by postMessage ({ flowMessenger: "pass" } → { flowMessengerPass }), asked again every
   second until answered and again on a 401. The pass (`src/flow-link.js`) is

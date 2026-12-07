@@ -11,7 +11,7 @@ const plural = (n, w, ws = w + "s") => `${n} ${n === 1 ? w : ws}`;
 
 // Inside Flow Forms (owner, 8 Dec: one login): the app is framed by Flow Forms' Messenger page,
 // which hands it a short-lived pass for the signed-in clinic. Nothing is kept in the browser then,
-// and the menu is a row of tabs because Flow Forms' own menu is beside it.
+// and there is no menu: Flow Forms' menu opens each page (/?embed=1#/messages, #/activity ...).
 const EMBED = window.parent !== window && new URLSearchParams(location.search).get("embed") === "1";
 // A framed page may be refused storage by the browser; the app works without it.
 const keep = {
@@ -160,11 +160,8 @@ async function boot() {
 const MARKETING = false;
 const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["marketing", "Marketing"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]].filter(([k]) => MARKETING || k !== "marketing");
 function shell() {
-  if (EMBED) {
-    $("#root").innerHTML = `<div class="shell"><nav class="nav tabs" id="nav" aria-label="Messenger pages">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
-      <main class="main" id="page"></main></div>`;
-    return;
-  }
+  // Framed: Flow Forms' own menu has Messages, Activity and the rest, so there is no menu here.
+  if (EMBED) { $("#root").innerHTML = `<div class="shell"><main class="main" id="page"></main></div>`; return; }
   $("#root").innerHTML = `<div class="shell">
     <button class="burger" data-act="menu" aria-label="Menu">${I.menu}</button>
     <aside class="side">
@@ -195,6 +192,8 @@ function route() {
   if (EMBED && (page === "add" || !clinic())) { if (!clinic()) return gate(); location.hash = "#/overview"; return; }
   if (!clinic() && page !== "add") { location.hash = "#/add"; return; }
   setNav(page);
+  // Flow Forms lights up its menu for the page shown here (a link in a banner can change it).
+  if (EMBED) window.parent.postMessage({ flowMessenger: "page", page }, "*");
   const run = { overview, messages: sub ? () => editor(sub) : messages, marketing: sub ? () => editor(sub, true) : marketing, branding, activity, settings, add: addClinic }[page] || overview;
   window.scrollTo(0, 0);
   run();
