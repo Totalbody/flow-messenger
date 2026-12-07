@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Set up Flow Messenger</title>
+<link rel="stylesheet" href="/app.css"><script defer src="/signup/signup.js"></script>
+</head><body>
+<main class="gate"><div class="card stack" style="max-width:520px">
+<a href="/product/join/">Flow Messenger</a>
+<h1 id="heading">Set up your clinic</h1>
+<p id="hint" class="muted" aria-live="polite">Checking signup availability…</p>
+<p id="error" class="err" role="alert"></p>
+<form class="stack" id="email" hidden>
+<label class="f"><span>Work email</span><input type="email" name="email" autocomplete="email" required maxlength="200"></label>
+<button>Send verification code</button>
+</form>
+<form class="stack" id="verify" hidden>
+<label class="f"><span>Email verification code</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required></label>
+<button>Verify email</button><button class="ghost" type="button" id="different-email">Use a different email</button>
+</form>
+<form class="stack" id="factor" hidden>
+<img id="qr" width="180" height="180" alt="Authenticator enrolment QR code" hidden>
+<p id="manual" class="small" hidden></p>
+<label class="f"><span>Authenticator code</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+<button>Verify authenticator</button><button class="ghost" type="button" id="retry-factor" hidden>Reload authenticator setup</button>
+</form>
+<form class="stack" id="connect" hidden>
+<label class="f"><span>Cliniko API key</span><input type="password" name="key" autocomplete="off" required maxlength="250"></label>
+<label class="f"><span>Clinic reply inbox</span><input type="email" name="replyTo" autocomplete="email" required maxlength="250"></label>
+<button>Connect Cliniko and start trial</button>
+</form>
+<section id="complete" hidden><p id="clinic-status"></p><div id="clinic-lists"></div><a href="/" class="btn">Open Flow Messenger</a></section>
+<p><a href="/product/join/">Guided pilot access</a></p>
+</div></main></body></html>

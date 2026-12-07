@@ -11,7 +11,7 @@ const plural = (n, w, ws = w + "s") => `${n} ${n === 1 ? w : ws}`;
 
 const S = {
   secret: sessionStorage.getItem("fm_secret") || "",
-  meta: null, clinics: [], cid: null,
+  meta: null, admin: false, clinics: [], cid: null,
   lists: null, assets: null, dash: null, days: Number(localStorage.getItem("fm_days")) || 30,
   edit: null, brand: null, set: null, ui: {}, dirty: false, route: "",
   act: { status: "", kind: "", q: "", rows: [], more: false },
@@ -100,7 +100,7 @@ function gate(msg = "") {
   $("#root").innerHTML = `<div class="gate"><form class="card stack" data-form="signin">
     <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b></span></div>
     <label class="f"><span>Admin password</span><input type="password" name="secret" autocomplete="current-password" autofocus required></label>
-    <button type="submit">Sign in</button><a class="small" href="/product/index.html">Explore Flow Messenger</a><p class="small err">${esc(msg)}</p></form></div>`;
+    <button type="submit">Sign in</button><a class="small" href="/signup/">Clinic sign-in or signup</a><a class="small" href="/product/index.html">Explore Flow Messenger</a><p class="small err">${esc(msg)}</p></form></div>`;
 }
 function signOut(msg) { S.secret = ""; sessionStorage.removeItem("fm_secret"); S.dirty = false; gate(msg); }
 
@@ -109,7 +109,7 @@ async function boot() {
   if (!S.secret) return gate();
   try {
     const d = await api("");
-    S.meta = d.meta; S.clinics = d.clinics;
+    S.meta = d.meta; S.admin = d.admin; S.clinics = d.clinics;
     const saved = localStorage.getItem("fm_clinic");
     S.cid = (S.clinics.find((c) => String(c.id) === saved) || S.clinics[0])?.id ?? null;
     shell();
@@ -127,7 +127,7 @@ function shell() {
       <label class="clinicpick" ${S.clinics.length ? "" : "hidden"}><span>Clinic</span><select data-act="clinic">${S.clinics.map((c) => `<option value="${c.id}"${String(c.id) === String(S.cid) ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
       <nav class="nav" id="nav" aria-label="App navigation">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${k === "marketing" ? I.send : I[k]}${l}</a>`).join("")}</nav>
       <div class="grow"></div>
-      <div class="foot nav"><a href="#/add" data-nav="add">${I.plus}Add a clinic</a><a href="#" data-act="signout">${I.out}Sign out</a></div>
+      <div class="foot nav">${S.admin ? `<a href="#/add" data-nav="add">${I.plus}Add a clinic</a>` : ""}<a href="#" data-act="signout">${I.out}Sign out</a></div>
     </aside>
     <main class="main" id="page"></main></div>`;
 }
@@ -146,6 +146,8 @@ function route() {
   }
   S.dirty = false; S.route = h;
   const [page, sub] = h.split("/");
+  if (!S.admin && !clinic()) { location.assign("/signup/"); return; }
+  if (!S.admin && page === "add") { location.hash = "#/overview"; return; }
   if (!clinic() && page !== "add") { location.hash = "#/add"; return; }
   setNav(page);
   const run = { overview, messages: sub ? () => editor(sub) : messages, marketing: sub ? () => editor(sub, true) : marketing, branding, activity, settings, add: addClinic }[page] || overview;
@@ -701,7 +703,7 @@ function drawSettings() {
       ${check(!!m.appUrl, "Opens and clicks", m.appUrl ? `Tracked through ${esc(m.appUrl)}` : "No address to track through.")}
       ${check(m.webhook, "Bounces and spam reports", m.webhook ? "Resend tells us about bounces." : `Optional: add a webhook in Resend to <b>${esc(m.appUrl)}/api/resend</b> and put its signing secret in RESEND_WEBHOOK_SECRET.`)}
       ${check(!m.dryRun, "Really sending", m.dryRun ? "Dry run is on (MESSENGER_DRY_RUN=1) — nothing is emailed." : "Emails are really sent.")}
-    </div><div class="inline" style="margin-top:14px"><button class="ghost" data-act="run">${I.refresh}Check Cliniko now</button><span class="small muted" id="runmsg">${clinic().checkedAt ? "Last checked " + esc(when(clinic().checkedAt)) : "Not checked yet"}</span></div></div>
+    </div>${S.admin ? `<div class="inline" style="margin-top:14px"><button class="ghost" data-act="run">${I.refresh}Check Cliniko now</button><span class="small muted" id="runmsg">${clinic().checkedAt ? "Last checked " + esc(when(clinic().checkedAt)) : "Not checked yet"}</span></div>` : ""}</div>
     <div class="card"><h2>Stopped addresses</h2><div id="sup"><p class="muted">Loading…</p></div></div>
   </div></div>`);
   drawSup();
