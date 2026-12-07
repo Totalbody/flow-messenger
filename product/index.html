@@ -9,13 +9,15 @@
 @media(max-width:1050px){.hero-grid{gap:28px}}@media(max-width:780px){.wrap{width:calc(100% - 36px)}.nav{display:none}.hero-grid,.privacy-grid{grid-template-columns:1fr;gap:28px}.hero,.section{padding:54px 0}.cards{grid-template-columns:1fr}}@media(max-width:420px){.thread .avatar{display:none}.bar .btn{padding:8px 10px}.brand{font-size:17px}.hero h1{font-size:45px}}
  .demo-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 17px;border-bottom:1px solid var(--line);font-size:14px}.email-preview{border:1px solid #c8dcd7;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 22px 65px #164f4226}.mail{padding:clamp(20px,4vw,45px)}.mail h2{font-size:clamp(30px,4vw,48px)}.mail>.eyebrow{margin-bottom:14px}.appointment{background:#eaf5ef;border-radius:12px;padding:14px 18px;margin:18px 0}.mail-footer{margin:0;color:var(--muted);font-size:14px}
  .tutorial{margin-top:32px;max-width:850px}.tutorial video{display:block;width:100%;background:#173936;border-radius:15px}.pilot{max-width:630px}.pilot .price{margin:12px 0;font-size:40px;font-weight:800;letter-spacing:-.05em}.pilot small{font-size:15px;letter-spacing:normal;font-weight:550}.pilot .actions{margin-top:20px}
+
+.video-library{margin-top:44px}.video-library .sub{margin-bottom:18px}.video-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.video-card{border:1px solid var(--line);border-radius:15px;background:#fff;overflow:hidden;min-width:0}.video-card video{display:block;width:100%;aspect-ratio:8/5;background:#eaf4ef}.video-copy{padding:15px 17px 17px}.video-copy h4{font-size:18px;margin:0 0 6px;letter-spacing:-.02em}.video-copy p{font-size:14px;margin:0;color:var(--muted)}@media(max-width:1000px){.video-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:580px){.video-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<header class="mast"><div class="wrap bar"><a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Flow Messenger</a><nav class="nav" aria-label="Main navigation"><a href="#features">Email features</a><a href="#how-it-works">How it works</a><a href="#pilot">Clinic pilot</a><a href="#privacy">Privacy</a></nav><a class="btn" href="/">Open app</a></div></header>
+<header class="mast"><div class="wrap bar"><a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Flow Messenger</a><nav class="nav" aria-label="Main navigation"><a href="#features">Email features</a><a href="#email-setup">Video guides</a><a href="#pilot">Clinic pilot</a><a href="#privacy">Privacy</a></nav><a class="btn" href="/">Open app</a></div></header>
 <main id="top">
 <section class="hero"><div class="wrap hero-grid">
-<div><p class="eyebrow">Patient emails for Cliniko clinics</p><h1>Your clinic emails, <span class="accent">on your schedule.</span></h1><p class="lead">Make confirmations, reminders, cancellation emails and receipts look like they came from your clinic. Choose when they send and receive replies in your clinic’s own inbox.</p><div class="actions"><a class="btn" href="#pilot">Request pilot access</a><a class="btn alt" href="#email-setup">Watch email setup</a></div></div>
+<div><p class="eyebrow">Patient emails for Cliniko clinics</p><h1>Your clinic emails, <span class="accent">on your schedule.</span></h1><p class="lead">Make confirmations, reminders, cancellation emails and receipts look like they came from your clinic. Choose when they send and receive replies in your clinic’s own inbox.</p><div class="actions"><a class="btn" href="#pilot">Request pilot access</a><a class="btn alt" href="#email-setup">Watch the demos</a></div></div>
 <div class="email-preview" aria-label="Example branded appointment reminder">
 <div class="demo-head"><strong>Appointment reminder</strong><span class="badge">Email preview</span></div>
 <div class="mail"><p class="eyebrow">Harbour Clinic</p><h2>See you tomorrow, Jamie.</h2><p>Here are the details for your upcoming appointment.</p><div class="appointment"><strong>Physiotherapy appointment</strong><br>Friday at 10:30 am · Harbour Clinic</div><p class="mail-footer">Need to change your appointment? Reply to this email and our reception team can help.</p></div>
@@ -40,6 +42,31 @@
 <video controls playsinline preload="none" poster="/product/email-setup.jpg" aria-label="Set up your first booking email"><source src="/product/email-setup.mp4" type="video/mp4"><track kind="captions" src="/product/email-setup.vtt" srclang="en" label="English"></video>
 <p><a class="more" href="/product/email-setup.mp4" download>Download the walkthrough</a></p>
 </div>
+<section class="video-library" id="video-library" aria-labelledby="video-library-title">
+<h3 id="video-library-title">Watch each workflow</h3>
+<p class="sub">See the Cliniko event and the email it triggers. The appointment and payment screens are illustrated examples using fictional clinic and patient details.</p>
+<div class="video-grid">
+<article class="video-card" id="video-welcome">
+<video controls playsinline preload="none" poster="/product/videos/welcome.jpg" aria-label="New patient welcome"><source src="/product/videos/welcome.mp4" type="video/mp4"><track kind="captions" src="/product/videos/welcome.vtt" srclang="en" label="English"></video>
+<div class="video-copy"><h4>New patient welcome</h4><p>Book a first appointment and see the clinic welcome email.</p></div>
+</article>
+<article class="video-card" id="video-confirmation">
+<video controls playsinline preload="none" poster="/product/videos/confirmation.jpg" aria-label="Follow-up confirmation"><source src="/product/videos/confirmation.mp4" type="video/mp4"><track kind="captions" src="/product/videos/confirmation.vtt" srclang="en" label="English"></video>
+<div class="video-copy"><h4>Follow-up confirmation</h4><p>Book a returning patient and send the visit details.</p></div>
+</article>
+<article class="video-card" id="video-cancellation">
+<video controls playsinline preload="none" poster="/product/videos/cancellation.jpg" aria-label="Cancellation email"><source src="/product/videos/cancellation.mp4" type="video/mp4"><track kind="captions" src="/product/videos/cancellation.vtt" srclang="en" label="English"></video>
+<div class="video-copy"><h4>Cancellation email</h4><p>See what happens when a future appointment is cancelled.</p></div>
+</article>
+<article class="video-card" id="video-receipt">
+<video controls playsinline preload="none" poster="/product/videos/receipt.jpg" aria-label="Payment and receipt"><source src="/product/videos/receipt.mp4" type="video/mp4"><track kind="captions" src="/product/videos/receipt.vtt" srclang="en" label="English"></video>
+<div class="video-copy"><h4>Payment and receipt</h4><p>Record full payment and send a receipt with an optional PDF.</p></div>
+</article>
+<article class="video-card" id="video-marketing">
+<video controls playsinline preload="none" poster="/product/videos/marketing.jpg" aria-label="Marketing drafts"><source src="/product/videos/marketing.mp4" type="video/mp4"><track kind="captions" src="/product/videos/marketing.vtt" srclang="en" label="English"></video>
+<div class="video-copy"><h4>Marketing drafts</h4><p>Create a newsletter or special offer and send yourself a test.</p></div>
+</article>
+</div></section>
 </div></section>
 <section id="receipts" class="section"><div class="wrap hero-grid">
 <div><p class="eyebrow">Paid invoices</p><h2>Send a branded receipt after payment.</h2><p class="sub">Enable receipt emails for eligible Cliniko invoices paid in full. Patients can receive a breakdown of the items, tax and total, with an optional PDF in your clinic’s branding.</p><p class="sub">Set rules for third-party invoices and download a sample PDF before switching receipts on. A part payment waits until the invoice is fully paid.</p></div>
@@ -69,6 +96,6 @@
 <a class="more" href="https://flowforms.nz/privacy">Read the Flow Forms privacy policy</a>
 </div></section>
 </main>
-<footer class="foot"><div class="wrap bar"><a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Flow Messenger</a><a href="#email-setup">Email setup video</a><a href="#privacy">Privacy</a></div></footer>
+<footer class="foot"><div class="wrap bar"><a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Flow Messenger</a><a href="#email-setup">Video guides</a><a href="#privacy">Privacy</a></div></footer>
 </body>
 </html>
