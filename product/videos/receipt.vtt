@@ -1,23 +1,23 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.400
+00:00:00.000 --> 00:00:02.320
 Reception records the final payment in Cliniko.
 
-00:00:02.620 --> 00:00:04.620
+00:00:02.540 --> 00:00:04.848
 Invoice ten forty-eight is now paid in full.
 
-00:00:04.840 --> 00:00:07.160
+00:00:05.068 --> 00:00:07.645
 A part payment leaves the invoice open.
 
-00:00:11.400 --> 00:00:17.320
+00:00:11.500 --> 00:00:17.340
 If the Receipt rule is enabled and the invoice meets
 its filters, Flow Messenger emails Jamie the receipt
 automatically.
 
-00:00:17.540 --> 00:00:19.620
+00:00:17.560 --> 00:00:20.120
 Turn on the PDF option to attach a copy.
 
-00:00:23.600 --> 00:00:27.680
+00:00:22.200 --> 00:00:26.680
 The patient can open the attached PDF to see the same
 charges and payment details.
 

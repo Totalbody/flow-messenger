@@ -169,7 +169,7 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
 <p style="margin:8px 0 0;font:12px/1.5 ${bf};color:${muted}">${L.from.map(esc).join(" &middot; ")}</p>${pdf}
 </td></tr></table>`;
   };
-  const button = (text, url, align) => `<table role="presentation" cellpadding="0" cellspacing="0" align="${align === "center" ? "center" : "left"}" style="margin:8px 0 ${space.gap}px"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:16px 26px;font:600 16px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table>`;
+  const button = (text, url, align) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr><td align="${align === "center" ? "center" : "left"}" style="padding:8px 0 ${space.gap}px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:16px 26px;font:600 16px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table></td></tr></table>`;
   const blocks = rule.content.blocks.map((b) => {
     const al = b.align === "center" ? "center" : "left";
     switch (b.t) {
