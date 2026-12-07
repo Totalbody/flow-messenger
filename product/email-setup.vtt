@@ -1,0 +1,60 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.280
+Open Settings and choose Test mode.
+
+00:00:02.280 --> 00:00:05.364
+Enter an address your clinic controls and save.
+
+00:00:05.364 --> 00:00:08.850
+Check your clinic selection before editing messages.
+
+00:00:08.850 --> 00:00:11.846
+Open Messages and select Booking confirmation.
+
+00:00:11.846 --> 00:00:16.440
+In Design, update the subject and wording and check the
+email preview.
+
+00:00:16.440 --> 00:00:18.570
+The preview uses sample details.
+
+00:00:18.570 --> 00:00:24.664
+In Audience, choose the locations, practitioners or
+appointment types the rule should apply to.
+
+00:00:24.664 --> 00:00:28.360
+Check these filters against the booking you plan to
+test.
+
+00:00:28.360 --> 00:00:33.797
+In Timing, select the Cliniko event and when the email
+goes out.
+
+00:00:33.797 --> 00:00:40.271
+Straight away means on the next Cliniko check, normally
+within five minutes.
+
+00:00:40.271 --> 00:00:42.860
+Quiet hours can delay sending.
+
+00:00:42.860 --> 00:00:47.532
+Save, then choose Send me a test to check the email
+itself.
+
+00:00:47.532 --> 00:00:57.360
+To test the trigger, switch the rule on and make a
+matching sample booking in Cliniko while the clinic
+stays in Test mode.
+
+00:00:57.360 --> 00:01:01.130
+Open Activity and refresh after the next sync.
+
+00:01:01.130 --> 00:01:08.084
+Look for Sent to test address, Scheduled, or a skipped
+reason such as clinic paused.
+
+00:01:08.084 --> 00:01:13.027
+When you are happy, switch to Live to patients in
+Settings.
+
