@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join Flow Messenger</title>
+<link rel="stylesheet" href="join.css">
+<script src="join.js" defer></script>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="/product/">Flow Messenger</a><a href="/">Open app</a></div></header>
+<main class="wrap">
+<div class="intro"><p class="eyebrow">Guided clinic pilot</p><h1>Join Flow Messenger</h1><p>Tell us about your clinic and we’ll get in touch to help connect Cliniko and set up your first test email.</p></div>
+<div class="columns">
+<form id="pilot-enquiry" class="card" action="mailto:support@flowforms.nz" method="post" enctype="text/plain">
+<h2>Request clinic access</h2>
+<label for="clinic">Clinic name</label><input id="clinic" name="Clinic name" autocomplete="organization" required maxlength="120">
+<label for="name">Your name</label><input id="name" name="Contact name" autocomplete="name" required maxlength="100">
+<label for="email">Work email</label><input id="email" type="email" name="Work email" autocomplete="email" required maxlength="160">
+<label for="locations">Number of locations</label><input id="locations" type="number" name="Number of locations" min="1" max="1000" value="1" required>
+<button type="submit">Open email to request access</button>
+<p class="note">Review and send the request in your email app. Keep patient details and Cliniko API keys out of the enquiry.</p>
+</form>
+<section class="card" aria-labelledby="preview-title">
+<h2 id="preview-title">Preview self-service signup</h2>
+<p>This walkthrough shows the planned email verification, authenticator setup and trial flow. Clinics currently join through the guided pilot.</p>
+<video controls playsinline preload="none" poster="flow-messenger-signup-preview.jpg" aria-label="Planned clinic signup walkthrough"><source src="flow-messenger-signup-preview.mp4" type="video/mp4"><track kind="captions" src="flow-messenger-signup-preview.vtt" srclang="en" label="English"></video>
+</section>
+</div>
+</main>
+</body></html>
