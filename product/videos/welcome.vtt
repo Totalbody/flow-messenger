@@ -1,18 +1,24 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.920
+00:00:00.000 --> 00:00:04.080
 A receptionist books Jamie’s first appointment in
 Cliniko at Harbour Physio in Titirangi.
 
-00:00:04.140 --> 00:00:06.940
+00:00:04.300 --> 00:00:06.700
 Flow Messenger checks the booking against the Welcome
 rule.
 
-00:00:09.000 --> 00:00:12.920
-With Welcome enabled for new patients at this location,
-Jamie gets the clinic’s welcome email.
+00:00:10.200 --> 00:00:12.360
+Here is the welcome email Jamie sees.
 
-00:00:13.140 --> 00:00:16.580
-The default confirmation rule skips a duplicate when a
-welcome is sent.
+00:00:12.580 --> 00:00:17.989
+It includes the clinic photo, appointment information
+and a button for the clinic intake form.
+
+00:00:20.700 --> 00:00:23.100
+The button opens the clinic’s intake page.
+
+00:00:23.320 --> 00:00:26.040
+Add your own published Flow Forms link to a button in
+the email editor.
 
