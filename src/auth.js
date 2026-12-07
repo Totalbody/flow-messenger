@@ -21,3 +21,18 @@ export async function readBody(req, max = 200_000) {
   const s = await readRaw(req, max);
   try { return JSON.parse(s || "{}"); } catch { return {}; }
 }
+
+
+// Pilot credentials contain 256 random bits. Store only the digest.
+export function clinicAccessCode() {
+  return "fm_" + crypto.randomBytes(32).toString("base64url");
+}
+
+export function clinicAccessHash(code) {
+  if (!/^fm_[A-Za-z0-9_-]{43}$/.test(code)) return null;
+  return crypto.createHash("sha256").update(code).digest("hex");
+}
+
+export function clinicAllowed(access, id) {
+  return access.admin || (access.clinicId != null && access.clinicId === String(id));
+}

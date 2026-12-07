@@ -63,3 +63,9 @@ sent, opened and clicked.
 
 ## Tests
 `npm test`
+
+### Guided clinic pilot access
+
+The platform administrator creates the clinic in Test mode, selects it, and generates an access code under Settings → Pilot access. Give it privately to the clinic’s designated contact. Enter the code in the regular sign-in form. The clinic can manage its own message setup and view its own activity. Platform-wide actions, including the manual queue run, remain administrator-only.
+
+A code expires after 30 days. Generate a replacement or revoke access from the same Settings card. The app displays the code on issuance and stores only its digest. This pilot uses one credential per clinic. Named staff accounts, self-service signup and billing require separate work.

@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS clinics (
 
 -- One row per message the engine has decided to send. The unique key is what
 -- stops a patient ever getting the same message twice for the same thing.
+CREATE TABLE IF NOT EXISTS clinic_access (
+  clinic_id bigint PRIMARY KEY REFERENCES clinics(id) ON DELETE CASCADE,
+  token_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL
+);
 CREATE TABLE IF NOT EXISTS queue (
   id           bigserial PRIMARY KEY,
   clinic_id    bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,

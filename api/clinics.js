@@ -14,7 +14,7 @@ import { describe } from "../src/triggers.js";
 import { checkClinic, sendDue, sendTest, receiptFile } from "../src/engine.js";
 import { appUrl } from "../src/track.js";
 import { localDay, addDays, atLocal, friendly } from "../src/time.js";
-import { bearer, secretMatches, readBody } from "../src/auth.js";
+import { bearer, secretMatches, readBody, clinicAccessCode, clinicAccessHash, clinicAllowed } from "../src/auth.js";
 
 const MAX_IMAGE = 1_500_000;
 
@@ -116,15 +116,29 @@ async function lists(clinic) {
 }
 
 export default async function handler(req, res) {
-  if (!secretMatches(bearer(req), process.env.ADMIN_SECRET)) return res.status(401).json({ error: "Wrong admin password." });
+  res.setHeader("Cache-Control", "private, no-store");
+  const code = bearer(req);
+  const admin = secretMatches(code, process.env.ADMIN_SECRET);
+  const hash = admin ? null : clinicAccessHash(code);
+  if (!admin && !hash) return res.status(401).json({ error: "That sign-in code wasn’t accepted." });
   try {
     await ensureSchema();
+    const access = { admin, clinicId: null };
+    if (!admin) {
+      const { rows } = await db().query(
+        "SELECT clinic_id FROM clinic_access WHERE token_hash=$1 AND expires_at > now()", [hash]);
+      if (!rows.length) return res.status(401).json({ error: "That clinic access code is invalid or expired." });
+      access.clinicId = String(rows[0].clinic_id);
+    }
     const action = req.query.action || "";
     if (req.method === "GET") {
       if (!action) {
-        const { rows } = await db().query("SELECT * FROM clinics ORDER BY id");
+        const { rows } = admin
+          ? await db().query("SELECT * FROM clinics ORDER BY id")
+          : await db().query("SELECT * FROM clinics WHERE id=$1", [access.clinicId]);
         return res.json({
           clinics: rows.map(pub),
+          admin,
           meta: {
             triggers: TRIGGERS, tags: TAGS, receiptTags: RECEIPT_TAGS, blockTypes: BLOCK_TYPES, builtins: BUILTINS, reasons: REASONS,
             fonts: Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, { label: v.label, stack: v.stack, google: !!v.g }])),
@@ -133,6 +147,7 @@ export default async function handler(req, res) {
           },
         });
       }
+      if (!clinicAllowed(access, req.query.id)) return res.status(404).json({ error: "No such clinic." });
       const { rows: [clinic] } = await db().query("SELECT * FROM clinics WHERE id=$1", [req.query.id]);
       if (!clinic) return res.status(404).json({ error: "No such clinic." });
       if (action === "dashboard") return res.json(await dashboard(clinic, [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30));
@@ -152,6 +167,9 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Unknown action." });
     }
     if (req.method !== "POST") return res.status(405).end();
+    if (!admin && ["create", "run", "rotate-access", "revoke-access"].includes(action)) {
+      return res.status(403).json({ error: "This action is reserved for the Flow Messenger administrator." });
+    }
     const b = await readBody(req, 3_000_000);
 
     if (action === "create") {
@@ -174,8 +192,23 @@ export default async function handler(req, res) {
       } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
     }
 
+    if (!clinicAllowed(access, b.id)) return res.status(404).json({ error: "No such clinic." });
     const { rows: [clinic] } = await db().query("SELECT * FROM clinics WHERE id=$1", [b.id]);
     if (!clinic) return res.status(404).json({ error: "No such clinic." });
+    if (action === "rotate-access") {
+      const newCode = clinicAccessCode();
+      const { rows: [record] } = await db().query(
+        `INSERT INTO clinic_access (clinic_id, token_hash, expires_at)
+         VALUES ($1, $2, now() + interval '30 days')
+         ON CONFLICT (clinic_id) DO UPDATE
+         SET token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at
+         RETURNING expires_at`, [clinic.id, clinicAccessHash(newCode)]);
+      return res.json({ code: newCode, expiresAt: record.expires_at });
+    }
+    if (action === "revoke-access") {
+      await db().query("DELETE FROM clinic_access WHERE clinic_id=$1", [clinic.id]);
+      return res.json({ ok: true });
+    }
     const draft = () => normaliseSettings({ ...settingsOf(clinic), ...(b.settings || {}) });
     const ruleOf = () => normaliseRule(b.rule, BUILTINS.find((m) => m.id === b.rule?.id));
 
