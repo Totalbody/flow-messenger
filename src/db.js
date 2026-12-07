@@ -29,6 +29,15 @@ CREATE TABLE IF NOT EXISTS clinics (
   shard text NOT NULL, cliniko_key text NOT NULL, settings jsonb NOT NULL DEFAULT '{}',
   active boolean NOT NULL DEFAULT true, checked_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS daily_on text;
+ALTER TABLE clinics ADD COLUMN IF NOT EXISTS owner_id uuid;
+ALTER TABLE clinics ADD COLUMN IF NOT EXISTS trial_ends_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS clinics_owner_id ON clinics (owner_id) WHERE owner_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS clinic_trial_business (
+  shard text NOT NULL,
+  business_id text NOT NULL,
+  clinic_id bigint REFERENCES clinics(id) ON DELETE SET NULL,
+  PRIMARY KEY (shard, business_id)
+);
 CREATE TABLE IF NOT EXISTS queue (
   id bigserial PRIMARY KEY, clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
   kind text NOT NULL, ref text NOT NULL, appointment_id text, send_at timestamptz NOT NULL,

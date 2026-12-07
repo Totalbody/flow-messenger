@@ -1,3 +1,4 @@
+import { verifiedOwner, trialActive } from "../src/owner-auth.js";
 // The admin API behind index.html: clinics, their settings and message rules,
 // previews and test sends, uploads, the dashboard and the activity log.
 // Gated by ADMIN_SECRET until clinics get their own logins.
@@ -21,7 +22,7 @@ const MAX_IMAGE = 1_500_000;
 function withSummaries(s) {
   return { ...s, messages: s.messages.map((m) => ({ ...m, builtin: BUILTINS.some((b) => b.id === m.id), summary: describe(m) })) };
 }
-const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.shard, active: c.active, checkedAt: c.checked_at, createdAt: c.created_at, settings: withSummaries(settingsOf(c)) });
+const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.shard, active: c.active, trialEndsAt: c.trial_ends_at, checkedAt: c.checked_at, createdAt: c.created_at, settings: withSummaries(settingsOf(c)) });
 
 // Made-up details for previews, timed so {day} reads naturally for each kind of message.
 function sample(rule, clinic, s, now = new Date()) {
@@ -116,15 +117,22 @@ async function lists(clinic) {
 }
 
 export default async function handler(req, res) {
-  if (!secretMatches(bearer(req), process.env.ADMIN_SECRET)) return res.status(401).json({ error: "Wrong admin password." });
+  res.setHeader("Cache-Control", "private, no-store");
+  const token = bearer(req);
+  const admin = secretMatches(token, process.env.ADMIN_SECRET);
+  const owner = admin ? null : await verifiedOwner(token);
+  if (!admin && !owner) return res.status(401).json({ error: "Sign in again to continue." });
   try {
     await ensureSchema();
     const action = req.query.action || "";
     if (req.method === "GET") {
       if (!action) {
-        const { rows } = await db().query("SELECT * FROM clinics ORDER BY id");
+        const { rows } = admin
+          ? await db().query("SELECT * FROM clinics ORDER BY id")
+          : await db().query("SELECT * FROM clinics WHERE owner_id=$1", [owner.id]);
         return res.json({
           clinics: rows.map(pub),
+          admin,
           meta: {
             triggers: TRIGGERS, tags: TAGS, receiptTags: RECEIPT_TAGS, blockTypes: BLOCK_TYPES, builtins: BUILTINS, reasons: REASONS,
             fonts: Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, { label: v.label, stack: v.stack, google: !!v.g }])),
@@ -133,7 +141,8 @@ export default async function handler(req, res) {
           },
         });
       }
-      const { rows: [clinic] } = await db().query("SELECT * FROM clinics WHERE id=$1", [req.query.id]);
+      const { rows: [clinic] } = await db().query(
+        "SELECT * FROM clinics WHERE id=$1 AND ($2::uuid IS NULL OR owner_id=$2)", [req.query.id, owner?.id || null]);
       if (!clinic) return res.status(404).json({ error: "No such clinic." });
       if (action === "dashboard") return res.json(await dashboard(clinic, [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30));
       if (action === "activity") return res.json(await activity(clinic, req.query));
@@ -154,6 +163,7 @@ export default async function handler(req, res) {
     if (req.method !== "POST") return res.status(405).end();
     const b = await readBody(req, 3_000_000);
 
+    if (!admin && ["create", "run"].includes(action)) return res.status(403).json({ error: "Administrator access required." });
     if (action === "create") {
       const key = String(b.key || "").trim();
       let api;
@@ -174,9 +184,12 @@ export default async function handler(req, res) {
       } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
     }
 
-    const { rows: [clinic] } = await db().query("SELECT * FROM clinics WHERE id=$1", [b.id]);
+    const { rows: [clinic] } = await db().query(
+      "SELECT * FROM clinics WHERE id=$1 AND ($2::uuid IS NULL OR owner_id=$2)", [b.id, owner?.id || null]);
     if (!clinic) return res.status(404).json({ error: "No such clinic." });
-    const draft = () => normaliseSettings({ ...settingsOf(clinic), ...(b.settings || {}) });
+    const draft = () => normaliseSettings({
+      ...settingsOf(clinic), ...(b.settings || {}), ...(owner ? { testEmail: owner.email } : {}),
+    });
     const ruleOf = () => normaliseRule(b.rule, BUILTINS.find((m) => m.id === b.rule?.id));
 
     if (action === "settings") {
@@ -202,6 +215,7 @@ export default async function handler(req, res) {
       return res.json(out.file);
     }
     if (action === "test-send") {
+      if (!trialActive(clinic)) return res.status(403).json({ error: "This clinic’s trial has ended." });
       const s = draft(), rule = ruleOf();
       try { return res.json(await sendTest({ clinic, rule, settings: s, data: sample(rule, clinic, s), app: appUrl(req) })); }
       catch (e) { return res.status(400).json({ error: e.message }); }

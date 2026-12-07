@@ -20,9 +20,9 @@ export function client(apiKey) {
   const base = `https://api.${shard}.cliniko.com/v1`;
   async function get(pathOrUrl) {
     const url = pathOrUrl.startsWith("http") ? pathOrUrl : base + pathOrUrl;
-    if (!url.startsWith(base)) throw new Error("refusing a URL outside this clinic's Cliniko");
+    if (!url.startsWith(base + "/")) throw new Error("refusing a URL outside this clinic's Cliniko");
     for (let i = 0; i < 5; i++) {
-      const r = await fetch(url, { headers: { Authorization: auth, Accept: "application/json", "User-Agent": UA } });
+      const r = await fetch(url, { headers: { Authorization: auth, Accept: "application/json", "User-Agent": UA }, redirect: "error", signal: AbortSignal.timeout(10000) });
       if (r.status === 429) { await new Promise((ok) => setTimeout(ok, (Number(r.headers.get("retry-after")) || 2 ** i) * 1000)); continue; }
       if (!r.ok) throw new Error(`Cliniko ${r.status} on ${url.replace(base, "")}`);
       return parse(await r.text());

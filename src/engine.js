@@ -1,3 +1,4 @@
+import { trialActive } from "./owner-auth.js";
 // The engine. Every 5 minutes, for each clinic: ask Cliniko what changed, run
 // the clinic's message rules over it, queue what matched; once a day also look
 // at the visits the timed messages need (reminders, thank-yous, haven't-been-
@@ -28,7 +29,7 @@ const INVOICES = (conds) => `/invoices?${conds.map((c) => `q[]=${encodeURICompon
 export async function runAll({ budgetMs = 240_000 } = {}) {
   await ensureSchema();
   const started = Date.now();
-  const { rows } = await db().query("SELECT * FROM clinics WHERE active ORDER BY checked_at NULLS FIRST");
+  const { rows } = await db().query("SELECT * FROM clinics WHERE active AND (owner_id IS NULL OR trial_ends_at > now()) ORDER BY checked_at NULLS FIRST");
   const out = [];
   for (const clinic of rows) {
     if (Date.now() - started > budgetMs) { out.push({ clinic: clinic.id, skipped: "time" }); continue; }
@@ -88,6 +89,7 @@ function decideAll(raw, a, rules, ctx) {
 }
 
 export async function checkClinic(clinic, now = new Date()) {
+  if (!trialActive(clinic, now)) return { skipped: "trial ended" };
   const s = settingsOf(clinic);
   const rules = s.messages.filter((r) => r.on);
   const tz = clinic.timezone;
@@ -356,13 +358,14 @@ export async function sendDue({ budgetMs = 60_000, now: at, app = appUrl() } = {
       `UPDATE queue q SET attempts = attempts + 1, send_at = now() + interval '10 minutes' FROM clinics c
         WHERE q.id = (SELECT id FROM queue WHERE status='pending' AND send_at <= $1 ORDER BY send_at LIMIT 1 FOR UPDATE SKIP LOCKED)
           AND c.id = q.clinic_id
-        RETURNING q.*, c.name AS clinic_name, c.settings AS clinic_settings, c.cliniko_key, c.timezone, c.active`, [now]);
+        RETURNING q.*, c.name AS clinic_name, c.settings AS clinic_settings, c.cliniko_key, c.timezone, c.active, c.owner_id, c.trial_ends_at`, [now]);
     const row = rows[0];
     if (!row) break;
     const skip = async (reason) => { skipped++; await db().query("UPDATE queue SET status='skipped', reason=$2 WHERE id=$1", [row.id, reason]); };
     try {
       const s = settingsOf({ settings: row.clinic_settings });
       const rule = s.messages.find((m) => m.id === row.kind);
+      if (!trialActive(row, now)) { await skip("trial ended"); continue; }
       if (!row.active) { await skip("clinic paused"); continue; }
       if (!rule || !rule.on) { await skip("message switched off"); continue; }
       if (!row.to_email) { await skip("no email on file"); continue; }
