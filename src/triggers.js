@@ -5,6 +5,7 @@
 import { localDay, addDays, atLocal, outOfQuietHours } from "./time.js";
 import { REASONS } from "./messages.js";
 import { payerOk } from "./receipt.js";
+import { describeAudience } from "./marketing-audience.js";
 
 const H = 3600e3, MIN = 60e3;
 const iso = (d) => d.toISOString();
@@ -167,7 +168,7 @@ export const startOfRef = (ref) => { const i = String(ref).indexOf("@"); return 
 
 // "1 day before at 10am · New patients · 2 appointment types"
 export function describe(rule, names = {}) {
-  if (rule.trigger === "campaign") return "Draft · test sends only";
+  if (rule.trigger === "campaign") return describeAudience(rule.who, names);
   const t = rule.timing, hr = (h) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
   const mins = (m) => (m === 0 ? "straight away" : m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"} later` : `${m} minutes later`);
   const when = {

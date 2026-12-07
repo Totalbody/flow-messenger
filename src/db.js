@@ -62,4 +62,7 @@ CREATE TABLE IF NOT EXISTS assets (
 CREATE TABLE IF NOT EXISTS suppression (
   clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE, email text NOT NULL,
   scope text NOT NULL DEFAULT 'all', reason text, created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (clinic_id, email));`;
+  PRIMARY KEY (clinic_id, email));
+CREATE TABLE IF NOT EXISTS audience_checks (
+  clinic_id bigint PRIMARY KEY REFERENCES clinics(id) ON DELETE CASCADE,
+  id text NOT NULL, state jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());`;

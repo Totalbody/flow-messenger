@@ -1,4 +1,4 @@
-import { marketingAgeBands } from "./marketing-audience.js";
+import { cleanAudience } from "./marketing-audience.js";
 // Messages are rules: WHEN (a trigger and its timing), WHO (which visits and
 // patients) and WHAT (subject + content blocks). The built-ins below are just
 // rules with fixed ids; a clinic can switch them off, edit every word, and add
@@ -214,11 +214,9 @@ export function normaliseRule(r, fallback) {
       practitioners: ids(who.practitioners), locations: ids(who.locations),
       skipWords: words(who.skipWords),
       reasons: trigger === "cancelled" ? [...new Set((Array.isArray(who.reasons) ? who.reasons : []).map(String).filter((x) => x in REASONS))] : [],
-      ...(trigger === "campaign" ? { campaignAudience: {
-        ageBand: Object.hasOwn(marketingAgeBands, who.campaignAudience?.ageBand) ? who.campaignAudience.ageBand : "",
-        gender: str(who.campaignAudience?.gender, 60).trim(),
-        visitMonths: [6, 12].includes(Number(who.campaignAudience?.visitMonths)) ? Number(who.campaignAudience.visitMonths) : 0,
-      } } : {}),
+      // A marketing draft's group (src/marketing-audience.js). Naming an appointment type,
+      // practitioner or location is about a visit, so it gets a time to look in.
+      ...(trigger === "campaign" ? { campaignAudience: cleanAudience(who.campaignAudience, !!(ids(who.types).length || ids(who.practitioners).length || ids(who.locations).length)) } : {}),
       ...(trigger === "paid" ? { billedTo: who.billedTo === "any" ? "any" : "patient", skipPayers: phrases(who.skipPayers) } : {}),
     },
     options: {
