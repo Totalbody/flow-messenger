@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS clinics (
   shard text NOT NULL, cliniko_key text NOT NULL, settings jsonb NOT NULL DEFAULT '{}',
   active boolean NOT NULL DEFAULT true, checked_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS daily_on text;
+CREATE TABLE IF NOT EXISTS clinic_access (
+  clinic_id bigint PRIMARY KEY REFERENCES clinics(id) ON DELETE CASCADE,
+  token_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL
+);
 CREATE TABLE IF NOT EXISTS queue (
   id bigserial PRIMARY KEY, clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
   kind text NOT NULL, ref text NOT NULL, appointment_id text, send_at timestamptz NOT NULL,
