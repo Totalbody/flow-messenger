@@ -1,3 +1,4 @@
+import { previewAudience } from "../src/marketing-audience.js";
 // The admin API behind index.html: clinics, their settings and message rules,
 // previews and test sends, uploads, the dashboard and the activity log.
 // Gated by ADMIN_SECRET until clinics get their own logins.
@@ -188,6 +189,17 @@ export default async function handler(req, res) {
       const on = new Set(next.messages.filter((m) => m.on).map((m) => m.id));
       await db().query("UPDATE queue SET status='skipped', reason='message switched off' WHERE clinic_id=$1 AND status='pending' AND NOT (kind = ANY($2))", [clinic.id, [...on]]);
       return res.json({ clinic: pub(c) });
+    }
+    if (action === "campaign-audience") {
+      const rule = ruleOf();
+      if (rule.trigger !== "campaign") return res.status(400).json({ error: "Choose a marketing draft." });
+      const { rows } = await db().query("SELECT email FROM suppression WHERE clinic_id=$1", [clinic.id]);
+      try {
+        const api = client(open(clinic.cliniko_key, `clinic:${clinic.id}`));
+        return res.json(await previewAudience(api, rule.who, clinic.timezone, new Set(rows.map((x) => x.email.toLowerCase()))));
+      } catch {
+        return res.status(502).json({ error: "Couldn’t check the audience in Cliniko. Try again shortly." });
+      }
     }
     if (action === "preview") {
       const s = draft(), rule = ruleOf();

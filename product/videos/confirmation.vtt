@@ -1,15 +1,15 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:01.520
+00:00:00.000 --> 00:00:01.600
 Jamie books a follow-up in Cliniko.
 
-00:00:01.740 --> 00:00:04.140
+00:00:01.820 --> 00:00:04.386
 The booking is for a returning patient at Titirangi.
 
-00:00:04.800 --> 00:00:09.076
+00:00:08.400 --> 00:00:12.880
 When the enabled confirmation rule matches, Jamie gets
 the date, time and clinic details.
 
-00:00:09.296 --> 00:00:12.016
+00:00:13.100 --> 00:00:16.460
 Use Timing to send on the next sync or after a delay.
 

@@ -1,3 +1,4 @@
+import { marketingAgeBands } from "./marketing-audience.js";
 // Messages are rules: WHEN (a trigger and its timing), WHO (which visits and
 // patients) and WHAT (subject + content blocks). The built-ins below are just
 // rules with fixed ids; a clinic can switch them off, edit every word, and add
@@ -213,6 +214,11 @@ export function normaliseRule(r, fallback) {
       practitioners: ids(who.practitioners), locations: ids(who.locations),
       skipWords: words(who.skipWords),
       reasons: trigger === "cancelled" ? [...new Set((Array.isArray(who.reasons) ? who.reasons : []).map(String).filter((x) => x in REASONS))] : [],
+      ...(trigger === "campaign" ? { campaignAudience: {
+        ageBand: Object.hasOwn(marketingAgeBands, who.campaignAudience?.ageBand) ? who.campaignAudience.ageBand : "",
+        gender: str(who.campaignAudience?.gender, 60).trim(),
+        visitMonths: [6, 12].includes(Number(who.campaignAudience?.visitMonths)) ? Number(who.campaignAudience.visitMonths) : 0,
+      } } : {}),
       ...(trigger === "paid" ? { billedTo: who.billedTo === "any" ? "any" : "patient", skipPayers: phrases(who.skipPayers) } : {}),
     },
     options: {
