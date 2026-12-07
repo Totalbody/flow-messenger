@@ -1,56 +1,56 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:00.960
+00:00:00.000 --> 00:00:01.040
 Start in Settings.
 
-00:00:01.210 --> 00:00:04.490
+00:00:01.290 --> 00:00:04.170
 Select Test mode and save an email address your team can
 check.
 
-00:00:05.400 --> 00:00:07.400
+00:00:07.167 --> 00:00:08.927
 Open Booking confirmation in Messages.
 
-00:00:07.650 --> 00:00:11.523
+00:00:09.177 --> 00:00:12.857
 Edit the subject and wording, then check the email
 preview on the right.
 
-00:00:12.400 --> 00:00:17.792
+00:00:13.767 --> 00:00:19.047
 Under Audience, choose which locations, practitioners or
 appointment types this message applies to.
 
-00:00:19.233 --> 00:00:22.033
+00:00:21.433 --> 00:00:24.458
 In Timing, choose the Cliniko event and when the email
 should go out.
 
-00:00:22.283 --> 00:00:25.003
+00:00:24.708 --> 00:00:27.748
 Straight away means the next sync, usually within five
 minutes.
 
-00:00:25.253 --> 00:00:27.493
+00:00:27.998 --> 00:00:30.798
 Save, then use Send me a test to check the design.
 
-00:00:28.433 --> 00:00:32.033
+00:00:33.100 --> 00:00:36.300
 To test the automation, leave Test mode on and make a
 booking that matches the rule.
 
-00:00:32.283 --> 00:00:34.523
+00:00:36.550 --> 00:00:38.870
 In Activity, look for Sent to test address.
 
-00:00:37.183 --> 00:00:39.103
+00:00:40.600 --> 00:00:42.600
 Here's what the patient experience can look like.
 
-00:00:39.353 --> 00:00:42.925
+00:00:42.850 --> 00:00:46.314
 If their mail notifications are on, they can see the
 booking confirmation arrive.
 
-00:00:45.517 --> 00:00:49.517
+00:00:47.200 --> 00:00:50.960
 In the inbox, the clinic name and appointment time make
 the email easy to recognise.
 
-00:00:50.417 --> 00:00:52.497
+00:00:51.900 --> 00:00:53.980
 Open the email to see the appointment details.
 
-00:00:52.747 --> 00:00:55.867
+00:00:54.230 --> 00:00:57.510
 If Jamie replies, it goes to the reply address you set
 in Flow Messenger.
 

@@ -1,24 +1,24 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:04.080
+00:00:00.000 --> 00:00:05.040
 A receptionist books Jamie’s first appointment in
 Cliniko at Harbour Physio in Titirangi.
 
-00:00:04.300 --> 00:00:06.700
+00:00:05.260 --> 00:00:08.140
 Flow Messenger checks the booking against the Welcome
 rule.
 
-00:00:10.200 --> 00:00:12.360
+00:00:09.200 --> 00:00:10.880
 Here is the welcome email Jamie sees.
 
-00:00:12.580 --> 00:00:17.989
+00:00:11.100 --> 00:00:15.340
 It includes the clinic photo, appointment information
 and a button for the clinic intake form.
 
-00:00:20.700 --> 00:00:23.100
+00:00:16.800 --> 00:00:19.200
 The button opens the clinic’s intake page.
 
-00:00:23.320 --> 00:00:26.040
+00:00:19.420 --> 00:00:23.340
 Add your own published Flow Forms link to a button in
 the email editor.
 

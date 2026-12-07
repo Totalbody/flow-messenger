@@ -368,7 +368,7 @@ async function editor(id, campaign = false) {
   S.edit = rule;
   S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", reasonPick: rule.who.reasons?.length ? "only" : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, editorTab: "design", view: S.ui.view || "desktop" };
   drawEditor();
-  if (!campaign) loadLists().then(() => { if (S.edit === rule) { drawEditor(); } });
+  loadLists().then(() => { if (S.edit === rule) { drawEditor(); } });
   loadAssets().catch(() => {});
 }
 function drawEditor() {
@@ -376,13 +376,13 @@ function drawEditor() {
   const focusId = document.activeElement?.id;
   const tab = S.ui.editorTab || "design";
   const campaign = r.trigger === "campaign";
-  const tabs = campaign ? [["design", "Design"]] : [["design","Design"],["audience","Audience"],["timing","Timing"]];
+  const tabs = campaign ? [["design", "Design"], ["audience", "Audience"]] : [["design","Design"],["audience","Audience"],["timing","Timing"]];
   page(`<div class="top"><div><a href="#/${campaign ? "marketing" : "messages"}" class="small">${I.back.replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} ${campaign ? "Marketing" : "Messages"}</a><h1 style="margin-top:6px">${esc(r.name || "Message")}</h1><p class="sub">${esc(S.meta.triggers[r.trigger].label)}${builtin ? " · built-in message" : ""}</p></div>
     ${campaign ? "" : `<div class="acts"><label class="check" style="align-items:center"><span class="sw"><input type="checkbox" data-o="edit" data-k="on"${r.on ? " checked" : ""}><i></i></span>${r.on ? "On" : "Off"}</label></div>`}</div>
     ${campaign ? `<div class="banner info">${I.alert}<div>Draft only. Test emails go to the test address in Settings.</div></div>` : banners()}
     <div class="editor"><div>
       <div class="editor-tabs" role="group" aria-label="Message configuration">${tabs.map(([key,label]) => `<button class="${tab === key ? "on" : ""}" aria-pressed="${tab === key}" data-act="editortab" data-v="${key}">${label}</button>`).join("")}</div>
-      ${campaign ? "" : `<div class="card" ${tab === "design" ? "hidden" : ""}>
+      ${campaign ? (tab === "audience" ? campaignAudienceFields(r) : "") : `<div class="card" ${tab === "design" ? "hidden" : ""}>
         <div class="sec"><label class="f"><span>Name <em>only you see this</em></span><input id="e-name" data-o="edit" data-k="name" value="${esc(r.name)}" maxlength="80"></label></div>
         <div class="sec" ${tab !== "timing" ? "hidden" : ""}><h3>When it sends</h3>${whenFields(r)}</div>
         <div class="sec" ${tab !== "audience" ? "hidden" : ""}><h3>Who gets it</h3>${whoFields(r)}</div>
@@ -443,6 +443,22 @@ function whenFields(r) {
 function checklist(items, key, sel) {
   if (!items.length) return `<p class="hint">${S.lists?.error ? esc(S.lists.error) : S.lists ? "Nothing in Cliniko to pick from." : "Loading from Cliniko…"}</p>`;
   return `<div class="picks">${items.map((x) => `<label class="check"><input type="checkbox" data-list="${key}" value="${esc(x.id)}"${sel.includes(String(x.id)) ? " checked" : ""}>${esc(x.name)}</label>`).join("")}</div>`;
+}
+function campaignAudienceFields(rule) {
+  const w = rule.who, a = w.campaignAudience || {}, lists = S.lists || {};
+  const age = [["", "Any age"], ["under18", "Under 18"], ["18-24", "18–24"], ["25-34", "25–34"], ["35-44", "35–44"], ["45-54", "45–54"], ["55-64", "55–64"], ["65+", "65 or older"]];
+  return `<div class="card"><div class="sec stack">
+    <h3>Who would receive this campaign</h3>
+    <p class="hint">Save an audience with this draft. The count uses Cliniko marketing consent and excludes stopped addresses. Send me a test still goes to your test inbox.</p>
+    <label class="f"><span>Age group</span><select data-o="edit" data-k="who.campaignAudience.ageBand">${age.map(([id, label]) => opt(id, label, a.ageBand || "")).join("")}</select></label>
+    <label class="f"><span>Gender identity <em>optional</em></span><input data-o="edit" data-k="who.campaignAudience.gender" value="${esc(a.gender || "")}" maxlength="60" placeholder="As recorded in Cliniko"><span class="hint">Matches the recorded identity exactly, ignoring capitalisation.</span></label>
+    <label class="f"><span>Past appointments</span><select data-o="edit" data-k="who.campaignAudience.visitMonths" data-t="int">${[[0,"Any date"],[6,"Past 6 months"],[12,"Past 12 months"]].map(([id,label]) => opt(id,label,a.visitMonths || 0)).join("")}</select></label>
+    <div class="f"><span>Appointment types</span>${checklist(lists.types || [], "who.types", w.types)}</div>
+    <div class="f"><span>Practitioners</span>${checklist(lists.practitioners || [], "who.practitioners", w.practitioners)}</div>
+    <div class="f"><span>Clinic locations</span>${checklist(lists.locations || [], "who.locations", w.locations)}</div>
+    <p class="hint">Leave a list clear to include every option. A visit must match all selected categories together. With a visit filter and Any date, the preview checks the past 12 months.</p>
+    <div class="inline"><button class="ghost" type="button" data-act="campaignAudience">Check audience size</button><output class="small" id="campaign-size" aria-live="polite"></output></div>
+  </div></div>`;
 }
 function whoFields(r) {
   const L = S.lists || {}, w = r.who;
@@ -739,7 +755,7 @@ function setPath(obj, path, val) {
   for (const k of ks.slice(0, -1)) { if (x[k] == null) x[k] = {}; x = x[k]; }
   x[ks[ks.length - 1]] = val;
 }
-function dirty() { S.dirty = true; const m = $("#savemsg"); if (m) m.textContent = "Changes not saved yet"; }
+function dirty() { const audience = $("#campaign-size"); if (audience) audience.textContent = ""; S.dirty = true; const m = $("#savemsg"); if (m) m.textContent = "Changes not saved yet"; }
 function afterChange(o, k, rr) {
   if (o === "days") return;
   if (o === "ui" && k === "ui.view") { $("#pv")?.classList.toggle("phone", S.ui.view === "phone"); $$("#pv .seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === S.ui.view)); return; }
@@ -852,6 +868,20 @@ document.addEventListener("submit", async (e) => {
 });
 
 const ACT = {
+  async campaignAudience(el) {
+    const output = $("#campaign-size"), snapshot = JSON.stringify(S.edit.who);
+    el.disabled = true;
+    output.textContent = "Checking Cliniko…";
+    try {
+      const result = await post("campaign-audience", { rule: S.edit });
+      if (output.isConnected && JSON.stringify(S.edit.who) === snapshot) {
+        const count = plural(result.count, "eligible email address", "eligible email addresses");
+        output.textContent = result.partial ? `At least ${count}. The preview only scanned part of the records.` : count + ".";
+      }
+    } catch (err) {
+      if (output.isConnected && JSON.stringify(S.edit.who) === snapshot) output.textContent = err.message;
+    } finally { el.disabled = false; }
+  },
   editortab(el) { S.ui.editorTab = el.dataset.v; drawEditor(); },
   export: () => exportFile(),
   doimport: (el) => { el.disabled = true; doImport().catch(fail).finally(() => { el.disabled = false; }); },
