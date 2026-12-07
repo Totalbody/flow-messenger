@@ -13,10 +13,12 @@
 .video-library{margin-top:44px}.video-library .sub{margin-bottom:18px}.video-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.video-card{border:1px solid var(--line);border-radius:15px;background:#fff;overflow:hidden;min-width:0}.video-card video{display:block;width:100%;aspect-ratio:8/5;background:#eaf4ef}.video-copy{padding:15px 17px 17px}.video-copy h4{font-size:18px;margin:0 0 6px;letter-spacing:-.02em}.video-copy p{font-size:14px;margin:0;color:var(--muted)}@media(max-width:1000px){.video-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:580px){.video-grid{grid-template-columns:1fr}}
 
 .skylark-preview{border-color:#dfdcef;box-shadow:0 22px 65px #20356424}.skylark-preview .badge{background:#efedfb;color:#313970}.skylark-header{display:flex;justify-content:center;padding:19px;background:#243d92}.skylark-header img{width:218px;max-width:85%;height:auto}.skylark-mail{padding:clamp(18px,3vw,32px);background:#fffaf4}.skylark-mail h2{margin-bottom:8px;font:700 clamp(24px,3vw,39px)/1.12 Georgia,serif;color:#172951;letter-spacing:-.035em}.skylark-mail p{margin-bottom:14px;color:#354268}.skylark-photo{display:block;width:100%;height:auto;aspect-ratio:3/1;object-fit:cover;border-radius:10px}.skylark-appointment{border-left:3px solid #243d92;padding:7px 12px;margin:16px 0;color:#172951;font-size:14px}.skylark-button{display:inline-block;background:#aa432c;color:#fff;border-radius:30px;padding:10px 17px;font-weight:750;font-size:14px;text-decoration:none}.skylark-button:hover{background:#86331e}.showcase-guide{margin-top:44px}
+
+.harbour-section{background:#fff4eb}.harbour-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.harbour-card{display:block;text-decoration:none;border:1px solid #e1cfdc;border-radius:15px;background:#fff;overflow:hidden;color:#30213d}.harbour-card:hover{border-color:#80598a}.harbour-card img{display:block;width:100%;height:185px;object-fit:cover;object-position:top;background:#f2e6ee}.harbour-title{display:block;padding:10px 14px;font-weight:750}.harbour-receipt{display:block;max-width:100%;width:min(100%,560px);margin:auto;border:1px solid #e1cfdc;border-radius:15px;background:#fff4eb}.harbour-receipt img{display:block;width:100%;height:auto;border-radius:15px}.harbour-links{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}@media(max-width:740px){.harbour-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:400px){.harbour-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<header class="mast"><div class="wrap bar"><a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Flow Messenger</a><nav class="nav" aria-label="Main navigation"><a href="#features">Email features</a><a href="#email-setup">Video guides</a><a href="#pilot">Clinic pilot</a><a href="#privacy">Privacy</a></nav><a class="btn" href="/">Open app</a></div></header>
+<header class="mast"><div class="wrap bar"><a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Flow Messenger</a><nav class="nav" aria-label="Main navigation"><a href="#harbour-emails">Email examples</a><a href="#email-setup">Video guides</a><a href="#pilot">Clinic pilot</a><a href="#privacy">Privacy</a></nav><a class="btn" href="/">Open app</a></div></header>
 <main id="top">
 <section class="hero"><div class="wrap hero-grid">
 <div><p class="eyebrow">Patient emails for Cliniko clinics</p><h1>Your clinic emails, <span class="accent">on your schedule.</span></h1><p class="lead">Make confirmations, reminders, cancellation emails and receipts look like they came from your clinic. Choose when they send and receive replies in your clinic’s own inbox.</p><div class="actions"><a class="btn" href="#pilot">Request pilot access</a><a class="btn alt" href="#email-setup">Watch the demos</a></div></div>
@@ -48,8 +50,8 @@
 <div class="tutorial" id="email-setup">
 <h3>Set up your first booking email</h3>
 <p class="sub">Follow the full Flow Messenger screen from setup to Activity, then see a sample booking confirmation arrive and open on a phone.</p>
-<video controls playsinline preload="none" poster="/product/email-setup.jpg" aria-label="Set up your first booking email"><source src="/product/email-setup.mp4?voice=presenter" type="video/mp4"><track kind="captions" src="/product/email-setup.vtt?voice=presenter" srclang="en" label="English"></video>
-<p><a class="more" href="/product/email-setup.mp4?voice=presenter" download>Download the walkthrough</a></p>
+<video controls playsinline preload="none" poster="/product/email-setup.jpg" aria-label="Set up your first booking email"><source src="/product/email-setup.mp4?edition=harbour" type="video/mp4"><track kind="captions" src="/product/email-setup.vtt?edition=harbour" srclang="en" label="English"></video>
+<p><a class="more" href="/product/email-setup.mp4?edition=harbour" download>Download the walkthrough</a></p>
 </div>
 <div class="tutorial showcase-guide" id="brand-demo">
 <h3>See a branded email in action</h3>
@@ -61,31 +63,42 @@
 <p class="sub">See the Cliniko event and the email it triggers. The appointment and payment screens are illustrated examples using fictional clinic and patient details.</p>
 <div class="video-grid">
 <article class="video-card" id="video-welcome">
-<video controls playsinline preload="none" poster="/product/videos/welcome.jpg" aria-label="New patient welcome"><source src="/product/videos/welcome.mp4?voice=presenter" type="video/mp4"><track kind="captions" src="/product/videos/welcome.vtt?voice=presenter" srclang="en" label="English"></video>
+<video controls playsinline preload="none" poster="/product/videos/welcome.jpg" aria-label="New patient welcome"><source src="/product/videos/welcome.mp4?edition=harbour" type="video/mp4"><track kind="captions" src="/product/videos/welcome.vtt?edition=harbour" srclang="en" label="English"></video>
 <div class="video-copy"><h4>New patient welcome</h4><p>Book a first appointment and see the clinic welcome email.</p></div>
 </article>
 <article class="video-card" id="video-confirmation">
-<video controls playsinline preload="none" poster="/product/videos/confirmation.jpg" aria-label="Follow-up confirmation"><source src="/product/videos/confirmation.mp4?voice=presenter" type="video/mp4"><track kind="captions" src="/product/videos/confirmation.vtt?voice=presenter" srclang="en" label="English"></video>
+<video controls playsinline preload="none" poster="/product/videos/confirmation.jpg" aria-label="Follow-up confirmation"><source src="/product/videos/confirmation.mp4?edition=harbour" type="video/mp4"><track kind="captions" src="/product/videos/confirmation.vtt?edition=harbour" srclang="en" label="English"></video>
 <div class="video-copy"><h4>Follow-up confirmation</h4><p>Book a returning patient and send the visit details.</p></div>
 </article>
 <article class="video-card" id="video-cancellation">
-<video controls playsinline preload="none" poster="/product/videos/cancellation.jpg" aria-label="Cancellation email"><source src="/product/videos/cancellation.mp4?voice=presenter" type="video/mp4"><track kind="captions" src="/product/videos/cancellation.vtt?voice=presenter" srclang="en" label="English"></video>
+<video controls playsinline preload="none" poster="/product/videos/cancellation.jpg" aria-label="Cancellation email"><source src="/product/videos/cancellation.mp4?edition=harbour" type="video/mp4"><track kind="captions" src="/product/videos/cancellation.vtt?edition=harbour" srclang="en" label="English"></video>
 <div class="video-copy"><h4>Cancellation email</h4><p>See what happens when a future appointment is cancelled.</p></div>
 </article>
 <article class="video-card" id="video-receipt">
-<video controls playsinline preload="none" poster="/product/videos/receipt.jpg" aria-label="Payment and receipt"><source src="/product/videos/receipt.mp4?voice=presenter" type="video/mp4"><track kind="captions" src="/product/videos/receipt.vtt?voice=presenter" srclang="en" label="English"></video>
+<video controls playsinline preload="none" poster="/product/videos/receipt.jpg" aria-label="Payment and receipt"><source src="/product/videos/receipt.mp4?edition=harbour" type="video/mp4"><track kind="captions" src="/product/videos/receipt.vtt?edition=harbour" srclang="en" label="English"></video>
 <div class="video-copy"><h4>Payment and receipt</h4><p>Record full payment and send a receipt with an optional PDF.</p></div>
 </article>
 <article class="video-card" id="video-marketing">
-<video controls playsinline preload="none" poster="/product/videos/marketing.jpg" aria-label="Marketing drafts"><source src="/product/videos/marketing.mp4?voice=presenter" type="video/mp4"><track kind="captions" src="/product/videos/marketing.vtt?voice=presenter" srclang="en" label="English"></video>
+<video controls playsinline preload="none" poster="/product/videos/marketing.jpg" aria-label="Marketing drafts"><source src="/product/videos/marketing.mp4?edition=harbour" type="video/mp4"><track kind="captions" src="/product/videos/marketing.vtt?edition=harbour" srclang="en" label="English"></video>
 <div class="video-copy"><h4>Marketing drafts</h4><p>Create a newsletter or special offer and send yourself a test.</p></div>
 </article>
 </div></section>
 </div></section>
+<section id="harbour-emails" class="section harbour-section"><div class="wrap">
+<h2>Harbour Physio email examples</h2>
+<p class="sub">Open any sample to see the clinic logo, colours and the full email as a patient would see it. The welcome email’s intake button shows where a clinic can link to a separate Flow Forms form.</p>
+<div class="harbour-grid">
+<a class="harbour-card" href="/product/harbour/welcome.html"><img src="/product/harbour/welcome.jpg" alt="" loading="lazy"><span class="harbour-title">Welcome email</span></a>
+<a class="harbour-card" href="/product/harbour/confirmation.html"><img src="/product/harbour/confirmation.jpg" alt="" loading="lazy"><span class="harbour-title">Booking confirmation</span></a>
+<a class="harbour-card" href="/product/harbour/reminder.html"><img src="/product/harbour/reminder.jpg" alt="" loading="lazy"><span class="harbour-title">Appointment reminder</span></a>
+<a class="harbour-card" href="/product/harbour/cancelled.html"><img src="/product/harbour/cancelled.jpg" alt="" loading="lazy"><span class="harbour-title">Cancellation email</span></a>
+<a class="harbour-card" href="/product/harbour/marketing.html"><img src="/product/harbour/marketing.jpg" alt="" loading="lazy"><span class="harbour-title">Newsletter draft</span></a>
+<a class="harbour-card" href="/product/harbour/intake.html"><img src="/product/harbour/intake.jpg" alt="" loading="lazy"><span class="harbour-title">Patient intake form</span></a>
+</div>
+</div></section>
 <section id="receipts" class="section"><div class="wrap hero-grid">
-<div><p class="eyebrow">Paid invoices</p><h2>Send a branded receipt after payment.</h2><p class="sub">Enable receipt emails for eligible Cliniko invoices paid in full. Patients can receive a breakdown of the items, tax and total, with an optional PDF in your clinic’s branding.</p><p class="sub">Set rules for third-party invoices and download a sample PDF before switching receipts on. A part payment waits until the invoice is fully paid.</p></div>
-<div class="email-preview"><div class="demo-head"><strong>Payment receipt</strong><span class="badge">Example receipt</span></div>
-<div class="mail"><p class="eyebrow">Harbour Clinic</p><h3>Thanks for your payment, Jamie.</h3><dl class="receipt-totals"><div><dt>Physiotherapy appointment</dt><dd>NZ$95.00</dd></div><div><dt>Total paid</dt><dd><strong>NZ$95.00</strong></dd></div></dl><p class="mail-footer">Your itemised receipt is attached as a PDF.</p></div></div>
+<div><h2>See the full receipt email</h2><p class="sub">An eligible invoice paid in full in Cliniko can trigger a branded email with the itemised charges, GST and total paid. Patients can also receive a PDF attachment.</p><div class="harbour-links"><a class="btn" href="/product/harbour/receipt.html">Open the full receipt email</a><a class="btn alt" href="/product/harbour/receipt-1048.pdf">Open the sample PDF</a></div></div>
+<a class="harbour-receipt" href="/product/harbour/receipt.html" aria-label="Open Harbour Physio’s full sample receipt email"><img loading="lazy" src="/product/harbour/receipt.jpg" alt="Harbour Physio receipt with a logo header, paid date, itemised charges, GST, and total"></a>
 </div></section>
 <section id="pilot" class="section pricing"><div class="wrap">
 <p class="eyebrow">Guided pilot · New Zealand clinics</p>
