@@ -86,14 +86,25 @@
   classic script clashes with window's own and kills the whole script; node --check can't see it,
   only a real browser run can. Buttons are inline-flex centred by default, so a grid of empty spans
   inside one (colour swatches) needs place-items/place-content stretch or it shrinks to nothing.
-- Website pricing (owner, 7 Dec: "update the pricing on messenger website"): `product/index.html` `#pilot`
+- Website pricing (owner, 7 Dec: "update the pricing on messenger website"): `product/index.html` `#pricing`
   is a table by the clinic's Cliniko practitioner count, NZD a month excluding GST, with emails
   included: 1 → $19 / 2,000; 2 to 5 → $29 / 5,000; 6 to 10 → $45 / 10,000; 11 to 15 → $59 / 15,000;
   16 to 25 → $79 / 25,000; 26 or more → $109 / 40,000 (it was a flat NZ$79 per clinic). The bands
   are Flow Forms' (`pricing.ts` there); the prices sit just under Peptalkr's (AUD, by email volume).
-  Still "proposed": nothing here bills a clinic or counts its emails yet. The page says
-  confirmations, reminders and receipts keep sending past the included emails, so when limits are
-  built they hold back marketing only.
+  Nothing here bills a clinic or counts its emails yet. The page says confirmations, reminders and
+  receipts keep sending past the included emails, so when limits are built they hold back marketing
+  only.
+- Website off pilot (owner, 7 Dec: "take it off pilot … look like it's already working and up for
+  subscription - the join clinic button hard to find - lets offer free trail 14 days"). No pilot,
+  "proposed" or "New Zealand clinics" wording is left on the site. "Start free trial" is the green
+  button in the header (every width), the hero, the pricing card, a closing band and the footer; all
+  go to `product/join/`, which is "Start your free trial". That form is STILL an enquiry: it opens an
+  email to support@flowforms.nz (`join.js`) and the page says so ("we'll get in touch"), because
+  self-service sign-up, clinic logins and billing aren't built (draft PRs only). A trial is set up,
+  timed and billed by hand until they are; don't write copy that promises an instant account. The
+  planned-signup preview video (`product/join/flow-messenger-signup-preview.*`) is no longer linked;
+  the files stay. The owner has chosen one Flow app with Messenger as an add-on to Flow Forms
+  ("option b") but said "not yet": the site doesn't mention or link it.
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
