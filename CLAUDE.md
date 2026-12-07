@@ -86,6 +86,14 @@
   classic script clashes with window's own and kills the whole script; node --check can't see it,
   only a real browser run can. Buttons are inline-flex centred by default, so a grid of empty spans
   inside one (colour swatches) needs place-items/place-content stretch or it shrinks to nothing.
+- Website pricing (owner, 7 Dec: "update the pricing on messenger website"): `product/index.html` `#pilot`
+  is a table by the clinic's Cliniko practitioner count, NZD a month excluding GST, with emails
+  included: 1 → $19 / 2,000; 2 to 5 → $29 / 5,000; 6 to 10 → $45 / 10,000; 11 to 15 → $59 / 15,000;
+  16 to 25 → $79 / 25,000; 26 or more → $109 / 40,000 (it was a flat NZ$79 per clinic). The bands
+  are Flow Forms' (`pricing.ts` there); the prices sit just under Peptalkr's (AUD, by email volume).
+  Still "proposed": nothing here bills a clinic or counts its emails yet. The page says
+  confirmations, reminders and receipts keep sending past the included emails, so when limits are
+  built they hold back marketing only.
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
