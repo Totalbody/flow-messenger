@@ -118,7 +118,10 @@ async function boot() {
 }
 
 /* ---------- shell + router ---------- */
-const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["marketing", "Marketing"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]];
+// Marketing (drafts and audience groups) is switched off for now (owner, 8 Dec): the page is out
+// of the menu and its address goes to the Overview. The code stays for when it comes back.
+const MARKETING = false;
+const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["marketing", "Marketing"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]].filter(([k]) => MARKETING || k !== "marketing");
 function shell() {
   $("#root").innerHTML = `<div class="shell">
     <button class="burger" data-act="menu" aria-label="Menu">${I.menu}</button>
@@ -146,6 +149,7 @@ function route() {
   }
   S.dirty = false; S.route = h;
   const [page, sub] = h.split("/");
+  if (page === "marketing" && !MARKETING) { location.hash = "#/overview"; return; }
   if (!clinic() && page !== "add") { location.hash = "#/add"; return; }
   setNav(page);
   const run = { overview, messages: sub ? () => editor(sub) : messages, marketing: sub ? () => editor(sub, true) : marketing, branding, activity, settings, add: addClinic }[page] || overview;

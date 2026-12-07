@@ -135,6 +135,16 @@
   tick-box field route, e.g. "Main area treated", works today). Cliniko's API docs host is blocked
   here: field names came from redguava/cliniko-api on GitHub; `/concession_types` is read
   best-effort (a failure just hides that group).
+- Marketing switched OFF (owner, 8 Dec: "take this part out for now it runs slowly when we have a
+  large database the selection criteria is not quite right for me. Take off the website as well …
+  we can just do recalls for now and maybe a newsletter to current patients?"). `MARKETING = false`
+  at the top of `app.js` takes Marketing out of the menu and sends `#/marketing` to the Overview; the
+  drafts, audience groups and count code above all stay, unreachable, and saved drafts are untouched.
+  The website's "Marketing drafts" video card and "Newsletter draft" sample are unlinked (files
+  stay). Recalls are the built-in "Haven't seen you in a while" (`lapsed`) message on Messages.
+  Before turning it back on: the live count was too slow for a big clinic and the groups weren't
+  what she wanted; ask what criteria she needs first. A newsletter to current patients needs
+  SENDING built (with a cap per send), which doesn't exist.
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
