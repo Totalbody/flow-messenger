@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS clinics (
   active        boolean NOT NULL DEFAULT true,
   checked_at    timestamptz,                -- last time the engine asked Cliniko what changed
   daily_on      text,                       -- clinic-local day of the last once-a-day pass (reminders, thank-yous, haven't-been-back)
+  flow_clinic_id text,                      -- the Flow Forms clinic this one belongs to (unique when set): see src/flow-link.js
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 

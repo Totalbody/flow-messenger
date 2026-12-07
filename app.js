@@ -9,10 +9,20 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const plural = (n, w, ws = w + "s") => `${n} ${n === 1 ? w : ws}`;
 
+// Inside Flow Forms (owner, 8 Dec: one login): the app is framed by Flow Forms' Messenger page,
+// which hands it a short-lived pass for the signed-in clinic. Nothing is kept in the browser then,
+// and the menu is a row of tabs because Flow Forms' own menu is beside it.
+const EMBED = window.parent !== window && new URLSearchParams(location.search).get("embed") === "1";
+// A framed page may be refused storage by the browser; the app works without it.
+const keep = {
+  get(store, k) { try { return EMBED && k === "fm_secret" ? null : store.getItem(k); } catch { return null; } },
+  set(store, k, v) { try { if (!(EMBED && k === "fm_secret")) store.setItem(k, v); } catch { /* not kept */ } },
+  del(store, k) { try { store.removeItem(k); } catch { /* nothing to remove */ } },
+};
 const S = {
-  secret: sessionStorage.getItem("fm_secret") || "",
+  secret: keep.get(sessionStorage, "fm_secret") || "",
   meta: null, clinics: [], cid: null,
-  lists: null, assets: null, dash: null, days: Number(localStorage.getItem("fm_days")) || 30,
+  lists: null, assets: null, dash: null, days: Number(keep.get(localStorage, "fm_days")) || 30,
   edit: null, brand: null, set: null, ui: {}, dirty: false, route: "",
   act: { status: "", kind: "", q: "", rows: [], more: false },
 };
@@ -54,12 +64,36 @@ const TCOL = { booked: ["#E6F0EA", "#2E6450"], before: ["#E5EEF8", "#2F5E8C"], a
 const triIcon = (t) => `<span class="ic" style="background:${TCOL[t]?.[0]};color:${TCOL[t]?.[1]}">${I[t] || I.messages}</span>`;
 
 /* ---------- api ---------- */
-async function api(action, { method = "GET", params = {}, body } = {}) {
+/* ---------- the pass from Flow Forms (framed only) ---------- */
+// The page that frames us is asked for a pass; it answers with a message. Once the server has told
+// us where Flow Forms lives, a pass is only taken from there.
+const pass = { waiting: [], origin: "" };
+function askForPass() {
+  // Asked again every second: Flow Forms' page may not be listening yet when this one has loaded.
+  const ask = () => window.parent.postMessage({ flowMessenger: "pass" }, "*"); // says nothing secret
+  return new Promise((ok) => {
+    const done = (got) => { clearInterval(again); clearTimeout(giveUp); pass.waiting = pass.waiting.filter((x) => x !== w); ok(got); };
+    const w = { ok: done }, again = setInterval(ask, 1000), giveUp = setTimeout(() => done(false), 20000);
+    pass.waiting.push(w); ask();
+  });
+}
+if (EMBED) window.addEventListener("message", (e) => {
+  if (e.source !== window.parent || (pass.origin && e.origin !== pass.origin)) return;
+  const got = e.data && typeof e.data === "object" ? e.data.flowMessengerPass : null;
+  if (typeof got !== "string" || !/^fl1\.[\w-]+\.[\w-]+$/.test(got)) return;
+  S.secret = got;
+  const waiting = pass.waiting; pass.waiting = [];
+  waiting.forEach((w) => w.ok(true));
+});
+
+async function api(action, { method = "GET", params = {}, body } = {}, again = true) {
   const qs = new URLSearchParams({ ...(action ? { action } : {}), ...params }).toString();
   const r = await fetch(`/api/clinics${qs ? "?" + qs : ""}`, {
     method, headers: { Authorization: `Bearer ${S.secret}`, ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
+  // A pass lasts an hour; Flow Forms gives a new one when asked, and the request is made again.
+  if (r.status === 401 && EMBED && again && await askForPass()) return api(action, { method, params, body }, false);
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = { error: t.slice(0, 200) || `Error ${r.status}` }; }
   if (r.status === 401) { signOut(j.error || "Please sign in again."); throw new Error("signed out"); }
@@ -97,20 +131,23 @@ const money = (n, sym = "$") => `${Number(n) < 0 ? "-" : ""}${sym}${Math.abs(Num
 
 /* ---------- boot / sign in ---------- */
 function gate(msg = "") {
+  if (EMBED) { $("#root").innerHTML = `<div class="gate"><div class="card stack"><p>${esc(msg && msg !== "Please sign in again." ? msg : "Messenger couldn't open. Reload the page, or sign in to Flow Forms again.")}</p></div></div>`; return; }
   $("#root").innerHTML = `<div class="gate"><form class="card stack" data-form="signin">
     <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b></span></div>
     <label class="f"><span>Admin password</span><input type="password" name="secret" autocomplete="current-password" autofocus required></label>
     <button type="submit">Sign in</button><a class="small" href="/product/index.html">Explore Flow Messenger</a><p class="small err">${esc(msg)}</p></form></div>`;
 }
-function signOut(msg) { S.secret = ""; sessionStorage.removeItem("fm_secret"); S.dirty = false; gate(msg); }
+function signOut(msg) { S.secret = ""; keep.del(sessionStorage, "fm_secret"); S.dirty = false; gate(msg); }
 
 async function boot() {
   const f = $("#uifont"); if (f) f.media = "all";
+  if (EMBED) { document.body.classList.add("embed"); if (!S.secret && !(await askForPass())) return gate(); }
   if (!S.secret) return gate();
   try {
     const d = await api("");
     S.meta = d.meta; S.clinics = d.clinics;
-    const saved = localStorage.getItem("fm_clinic");
+    if (EMBED) pass.origin = d.meta.flow?.origin || location.origin; // no pass from anywhere else from here on
+    const saved = keep.get(localStorage, "fm_clinic");
     S.cid = (S.clinics.find((c) => String(c.id) === saved) || S.clinics[0])?.id ?? null;
     shell();
     route();
@@ -123,6 +160,11 @@ async function boot() {
 const MARKETING = false;
 const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["marketing", "Marketing"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]].filter(([k]) => MARKETING || k !== "marketing");
 function shell() {
+  if (EMBED) {
+    $("#root").innerHTML = `<div class="shell"><nav class="nav tabs" id="nav" aria-label="Messenger pages">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
+      <main class="main" id="page"></main></div>`;
+    return;
+  }
   $("#root").innerHTML = `<div class="shell">
     <button class="burger" data-act="menu" aria-label="Menu">${I.menu}</button>
     <aside class="side">
@@ -150,6 +192,7 @@ function route() {
   S.dirty = false; S.route = h;
   const [page, sub] = h.split("/");
   if (page === "marketing" && !MARKETING) { location.hash = "#/overview"; return; }
+  if (EMBED && (page === "add" || !clinic())) { if (!clinic()) return gate(); location.hash = "#/overview"; return; }
   if (!clinic() && page !== "add") { location.hash = "#/add"; return; }
   setNav(page);
   const run = { overview, messages: sub ? () => editor(sub) : messages, marketing: sub ? () => editor(sub, true) : marketing, branding, activity, settings, add: addClinic }[page] || overview;
@@ -194,7 +237,7 @@ function setupCard(c) {
   const receipt = s.messages.find((m) => m.id === "receipt");
   const messageLink = (message) => message ? `#/messages/${encodeURIComponent(message.id)}` : "#/messages";
   return `<div class="card setup-card">
-    <div class="ch"><h2>${s.mode === "live" ? "Email setup" : "Test before going live"}</h2><a class="small" href="/product/index.html">Product overview</a></div>
+    <div class="ch"><h2>${s.mode === "live" ? "Email setup" : "Test before going live"}</h2><a class="small" href="/product/index.html"${EMBED ? ' target="_blank" rel="noopener"' : ""}>Product overview</a></div>
     <div class="email-setup">
       <a href="#/settings"><b>${s.testEmail ? "Check your test address" : "Set a test address"}</b><span>${s.testEmail ? esc(s.testEmail) : "Choose an inbox you can check."}</span></a>
       <a href="${messageLink(confirmation)}"><b>Test a booking email</b><span>Check the wording and timing, then select Send me a test.</span></a>
@@ -674,7 +717,7 @@ function useFonts(keys) {
 const STATUS = [["", "All"], ["scheduled", "Scheduled"], ["sent", "Sent"], ["opened", "Opened"], ["clicked", "Clicked"], ["notsent", "Not sent"], ["failed", "Failed"], ["bounced", "Bounced"], ["unsubscribed", "Unsubscribed"], ["tests", "Tests"]];
 async function activity() {
   const c = clinic();
-  const want = sessionStorage.getItem("fm_status"); if (want != null) { S.act.status = want; sessionStorage.removeItem("fm_status"); }
+  const want = keep.get(sessionStorage, "fm_status"); if (want != null) { S.act.status = want; keep.del(sessionStorage, "fm_status"); }
   page(pageHead("Activity", "Track emails and receipts, including why a message failed or was skipped.") + `<div class="card">
     <div class="filters"><div class="chips">${STATUS.map(([v, l]) => `<button data-act="status" data-v="${v}" class="${S.act.status === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="filters"><input type="search" id="actq" aria-label="Search activity" placeholder="Search patient, email or subject" value="${esc(S.act.q)}">
@@ -871,7 +914,7 @@ document.addEventListener("change", async (e) => {
   }
   if (el.dataset.act === "clinic") {
     if (S.dirty && !confirm("You have changes that aren't saved. Switch clinic anyway?")) { el.value = S.cid; return; }
-    S.cid = el.value; localStorage.setItem("fm_clinic", S.cid); S.lists = S.assets = S.dash = S.sup = null; S.dirty = false; S.act.rows = []; S.act.kind = "";
+    S.cid = el.value; keep.set(localStorage, "fm_clinic", S.cid); S.lists = S.assets = S.dash = S.sup = null; S.dirty = false; S.act.rows = []; S.act.kind = "";
     location.hash = "#/" + (S.route.split("/")[0] || "overview"); route(); return;
   }
   if (el.dataset.act === "toggle") {
@@ -904,12 +947,12 @@ document.addEventListener("submit", async (e) => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();
   const fd = Object.fromEntries(new FormData(f));
-  if (f.dataset.form === "signin") { S.secret = fd.secret; sessionStorage.setItem("fm_secret", S.secret); boot(); return; }
+  if (f.dataset.form === "signin") { S.secret = fd.secret; keep.set(sessionStorage, "fm_secret", S.secret); boot(); return; }
   if (f.dataset.form === "add") {
     const btn = f.querySelector("button[type=submit]"); btn.disabled = true; $("#adderr").textContent = "";
     try {
       const d = await api("create", { method: "POST", body: fd });
-      S.clinics.push(d.clinic); S.cid = d.clinic.id; localStorage.setItem("fm_clinic", S.cid); S.lists = S.assets = S.dash = null;
+      S.clinics.push(d.clinic); S.cid = d.clinic.id; keep.set(localStorage, "fm_clinic", S.cid); S.lists = S.assets = S.dash = null;
       shell(); location.hash = "#/messages"; toast(`${d.clinic.name} added — in test mode`);
     } catch (er) { $("#adderr").textContent = er.message; btn.disabled = false; }
   }
@@ -949,7 +992,7 @@ const ACT = {
   signout(el, e) { e.preventDefault(); signOut(""); },
   set(el) {
     const o = el.dataset.o, k = el.dataset.k, raw = el.dataset.v;
-    if (o === "days") { S.days = Number(raw); localStorage.setItem("fm_days", S.days); overview(); return; }
+    if (o === "days") { S.days = Number(raw); keep.set(localStorage, "fm_days", S.days); overview(); return; }
     if (o === "set" && k === "mode" && raw === "live" && S.set.mode !== "live" && !confirm("Live mode emails real patients from now on. Have you sent yourself a test of each message that's switched on?")) return;
     setPath(target(o), k, /^\d+$/.test(raw) && k.endsWith("hours") ? Number(raw) : raw);
     el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el));
@@ -1075,7 +1118,7 @@ const ACT = {
   actrefresh() { loadActivity(false); },
 };
 document.addEventListener("click", (e) => {
-  const a = e.target.closest("a[data-status]"); if (a) sessionStorage.setItem("fm_status", a.dataset.status);
+  const a = e.target.closest("a[data-status]"); if (a) keep.set(sessionStorage, "fm_status", a.dataset.status);
   if (!e.target.closest(".menu")) { const p = $("#newpop"); if (p) p.hidden = true; }
   const el = e.target.closest("[data-act]");
   if (!el || el.tagName === "SELECT" || (el.tagName === "INPUT" && el.type !== "button")) return;

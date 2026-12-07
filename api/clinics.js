@@ -15,6 +15,7 @@ import { checkClinic, sendDue, sendTest, receiptFile } from "../src/engine.js";
 import { appUrl } from "../src/track.js";
 import { localDay, addDays, atLocal, friendly } from "../src/time.js";
 import { bearer, secretMatches, readBody } from "../src/auth.js";
+import { looksLikeFlowPass, readFlowPass, keyPrint, flowOrigin } from "../src/flow-link.js";
 import { GENDERS, MONTHS, marketingAgeBands, choiceFields, startScan, stepScan, scanProgress, scanResult, typesFor } from "../src/marketing-audience.js";
 
 const MAX_IMAGE = 1_500_000;
@@ -154,14 +155,77 @@ async function countAudience(clinic, b, ruleOf) {
   return { status: 200, body: done ? { done: true, ...scanResult(state) } : { done: false, check: id, waitMs, ...scanProgress(state) } };
 }
 
+// Flow Forms' server makes sure its clinic has a Messenger clinic (action flow-link, "srv" pass
+// only). It first says only a print of the Cliniko key it holds; the key itself is sent when
+// Messenger has no clinic for it yet, or holds a different key (the clinic re-pasted it in Flow
+// Forms). An unlinked clinic made here earlier with the very same key is adopted, not doubled.
+async function flowLink(flowClinicId, b, secret) {
+  const key = typeof b.key === "string" ? b.key.trim() : "";
+  const { rows: [linked] } = await db().query("SELECT * FROM clinics WHERE flow_clinic_id=$1", [flowClinicId]);
+  const printOf = (c) => { try { return keyPrint(open(c.cliniko_key, `clinic:${c.id}`), secret); } catch { return ""; } };
+  if (linked && !key) return { status: 200, body: printOf(linked) === b.print ? { linked: true } : { needKey: true } };
+  if (!key) return { status: 200, body: { needKey: true } };
+  let api;
+  try { api = client(key); await api.get("/businesses?per_page=1"); }
+  catch { return { status: 400, body: { error: "Cliniko didn't accept the clinic's key. Check it in Flow Forms under Settings, Cliniko." } }; }
+  if (linked) {
+    await db().query("UPDATE clinics SET cliniko_key=$2, shard=$3 WHERE id=$1", [linked.id, seal(key, `clinic:${linked.id}`), api.shard]);
+    return { status: 200, body: { linked: true } };
+  }
+  const { rows: loose } = await db().query("SELECT * FROM clinics WHERE flow_clinic_id IS NULL ORDER BY id");
+  const same = loose.find((c) => printOf(c) === keyPrint(key, secret));
+  if (same) {
+    await db().query("UPDATE clinics SET flow_clinic_id=$2 WHERE id=$1 AND flow_clinic_id IS NULL", [same.id, flowClinicId]);
+    return { status: 200, body: { linked: true, adopted: true } };
+  }
+  const name = String(b.name || "New clinic").slice(0, 120);
+  let tz = String(b.timezone || "Pacific/Auckland");
+  try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { tz = "Pacific/Auckland"; }
+  const c = await db().connect();
+  try {
+    await c.query("BEGIN");
+    const { rows } = await c.query("INSERT INTO clinics (name, timezone, shard, cliniko_key, settings, flow_clinic_id) VALUES ($1,$2,$3,'pending',$4,$5) RETURNING id",
+      [name, tz, api.shard, normaliseSettings({ testEmail: b.testEmail || "" }), flowClinicId]);
+    await c.query("UPDATE clinics SET cliniko_key=$2 WHERE id=$1", [rows[0].id, seal(key, `clinic:${rows[0].id}`)]);
+    await c.query("COMMIT");
+    return { status: 200, body: { linked: true, created: true } };
+  } catch (e) {
+    await c.query("ROLLBACK");
+    // Two tabs opening Messenger for the first time: the other one made it.
+    if (e.code === "23505") return { status: 200, body: { linked: true } };
+    throw e;
+  } finally { c.release(); }
+}
+
 export default async function handler(req, res) {
-  if (!secretMatches(bearer(req), process.env.ADMIN_SECRET)) return res.status(401).json({ error: "Wrong admin password." });
+  // Two ways in: the admin password (every clinic), or a pass from Flow Forms (one clinic).
+  const token = bearer(req);
+  const flow = looksLikeFlowPass(token) ? readFlowPass(token, process.env.FLOW_LINK_SECRET) : null;
+  if (looksLikeFlowPass(token) ? !flow : !secretMatches(token, process.env.ADMIN_SECRET)) {
+    return res.status(401).json({ error: looksLikeFlowPass(token) ? "Please open Messenger from Flow Forms again." : "Wrong admin password." });
+  }
   try {
     await ensureSchema();
     const action = req.query.action || "";
+    let b = null;
+    if (flow) {
+      if (action === "flow-link") {
+        if (req.method !== "POST" || flow.kind !== "srv") return res.status(403).json({ error: "Not allowed." });
+        const out = await flowLink(flow.clinicId, await readBody(req, 20_000), process.env.FLOW_LINK_SECRET);
+        return res.status(out.status).json(out.body);
+      }
+      // Everything else is about the one clinic the pass names, whatever id the request carries.
+      if (flow.kind !== "ui" || action === "create") return res.status(403).json({ error: "Not allowed." });
+      const { rows: [mine] } = await db().query("SELECT id FROM clinics WHERE flow_clinic_id=$1", [flow.clinicId]);
+      if (!mine) return res.status(404).json({ error: "Messenger isn't set up for this clinic yet. Open it from Flow Forms again." });
+      req.query.id = String(mine.id);
+      if (req.method === "POST") { b = { ...(await readBody(req, 3_000_000)), id: mine.id }; }
+    } else if (action === "flow-link") return res.status(403).json({ error: "Not allowed." });
     if (req.method === "GET") {
       if (!action) {
-        const { rows } = await db().query("SELECT * FROM clinics ORDER BY id");
+        const { rows } = flow
+          ? await db().query("SELECT * FROM clinics WHERE id=$1", [req.query.id])
+          : await db().query("SELECT * FROM clinics ORDER BY id");
         return res.json({
           clinics: rows.map(pub),
           meta: {
@@ -170,6 +234,7 @@ export default async function handler(req, res) {
             dryRun: process.env.MESSENGER_DRY_RUN === "1", fromEmail: process.env.FROM_EMAIL || "", appUrl: appUrl(req),
             webhook: !!process.env.RESEND_WEBHOOK_SECRET,
             audience: { ages: Object.keys(marketingAgeBands), genders: GENDERS, months: MONTHS },
+            ...(flow ? { flow: { origin: flowOrigin() } } : {}),
           },
         });
       }
@@ -192,7 +257,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Unknown action." });
     }
     if (req.method !== "POST") return res.status(405).end();
-    const b = await readBody(req, 3_000_000);
+    b ??= await readBody(req, 3_000_000);
 
     if (action === "create") {
       const key = String(b.key || "").trim();
