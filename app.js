@@ -292,8 +292,8 @@ async function messages() {
 function marketing() {
   const drafts = clinic().settings.messages.filter((message) => message.trigger === "campaign");
   const actions = `<button class="ghost" data-act="newcampaign" data-format="offer">${I.plus}Special offer</button><button data-act="newcampaign" data-format="newsletter">${I.plus}Newsletter</button>`;
-  page(pageHead("Marketing", "Create branded newsletters and special offers, then send a test to your own inbox.", actions)
-    + `<div class="card"><h2>Drafts</h2>${drafts.length ? `<div class="list">${drafts.map((draft) => `<div class="li"><div class="t"><b>${esc(draft.name)}</b><div>${esc(draft.content.subject)}</div></div><a class="btn ghost" href="#/marketing/${encodeURIComponent(draft.id)}">Edit</a></div>`).join("")}</div>` : '<p class="empty">No drafts yet. Start with a newsletter or special offer.</p>'}</div>`);
+  page(pageHead("Marketing", "Create branded newsletters and special offers, choose which patients each one is for, then send a test to your own inbox.", actions)
+    + `<div class="card"><h2>Drafts</h2>${drafts.length ? `<div class="list">${drafts.map((draft) => `<div class="li"><div class="t"><b>${esc(draft.name)}</b><div>${esc(draft.content.subject)}</div><div class="aud-for"><span>For</span> ${esc(draft.summary || "Everyone who takes marketing emails")}</div></div><a class="btn ghost" href="#/marketing/${encodeURIComponent(draft.id)}">Edit</a></div>`).join("")}</div>` : '<p class="empty">No drafts yet. Start with a newsletter or special offer.</p>'}</div>`);
 }
 
 /* ---------- import / export ---------- */
@@ -366,7 +366,7 @@ async function editor(id, campaign = false) {
   } else rule = clone(c.settings.messages.find((m) => m.id === id) || {});
   if (!rule.id || campaign !== (rule.trigger === "campaign")) { page(pageHead("Message not found") + `<a href="#/${campaign ? "marketing" : "messages"}">Go back</a>`); return; }
   S.edit = rule;
-  S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", reasonPick: rule.who.reasons?.length ? "only" : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, editorTab: "design", view: S.ui.view || "desktop" };
+  S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", reasonPick: rule.who.reasons?.length ? "only" : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, editorTab: "design", view: S.ui.view || "desktop", folds: {} };
   drawEditor();
   loadLists().then(() => { if (S.edit === rule) { drawEditor(); } });
   loadAssets().catch(() => {});
@@ -444,21 +444,57 @@ function checklist(items, key, sel) {
   if (!items.length) return `<p class="hint">${S.lists?.error ? esc(S.lists.error) : S.lists ? "Nothing in Cliniko to pick from." : "Loading from Cliniko…"}</p>`;
   return `<div class="picks">${items.map((x) => `<label class="check"><input type="checkbox" data-list="${key}" value="${esc(x.id)}"${sel.includes(String(x.id)) ? " checked" : ""}>${esc(x.name)}</label>`).join("")}</div>`;
 }
+const AGE_LABEL = { under18: "Under 18", "18-24": "18–24", "25-34": "25–34", "35-44": "35–44", "45-54": "45–54", "55-64": "55–64", "65+": "65 or older" };
+const pastMonths = (n) => (n === 1 ? "the past month" : `the past ${n} months`);
+// Tick as many as you like; none ticked means everyone.
+function tickChips(key, items, sel) {
+  return `<div class="tickchips">${items.map(([v, l]) => `<label class="tickchip"><input type="checkbox" data-list="${key}" value="${esc(v)}"${sel.includes(String(v)) ? " checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div>`;
+}
+const chosenText = (n) => (n ? `${n} chosen` : "Any");
+function fold(key, title, chosen, body) {
+  const open = S.ui.folds?.[key] ?? chosen > 0;
+  return `<details class="fold" data-fold="${esc(key)}"${open ? " open" : ""}><summary><span>${esc(title)}</span><em data-count>${chosenText(chosen)}</em></summary><div class="fold-body">${body}</div></details>`;
+}
 function campaignAudienceFields(rule) {
-  const w = rule.who, a = w.campaignAudience || {}, lists = S.lists || {};
-  const age = [["", "Any age"], ["under18", "Under 18"], ["18-24", "18–24"], ["25-34", "25–34"], ["35-44", "35–44"], ["45-54", "45–54"], ["55-64", "55–64"], ["65+", "65 or older"]];
-  return `<div class="card"><div class="sec stack">
-    <h3>Who would receive this campaign</h3>
-    <p class="hint">Save an audience with this draft. The count uses Cliniko marketing consent and excludes stopped addresses. Send me a test still goes to your test inbox.</p>
-    <label class="f"><span>Age group</span><select data-o="edit" data-k="who.campaignAudience.ageBand">${age.map(([id, label]) => opt(id, label, a.ageBand || "")).join("")}</select></label>
-    <label class="f"><span>Gender identity <em>optional</em></span><input data-o="edit" data-k="who.campaignAudience.gender" value="${esc(a.gender || "")}" maxlength="60" placeholder="As recorded in Cliniko"><span class="hint">Matches the recorded identity exactly, ignoring capitalisation.</span></label>
-    <label class="f"><span>Past appointments</span><select data-o="edit" data-k="who.campaignAudience.visitMonths" data-t="int">${[[0,"Any date"],[6,"Past 6 months"],[12,"Past 12 months"]].map(([id,label]) => opt(id,label,a.visitMonths || 0)).join("")}</select></label>
-    <div class="f"><span>Appointment types</span>${checklist(lists.types || [], "who.types", w.types)}</div>
-    <div class="f"><span>Practitioners</span>${checklist(lists.practitioners || [], "who.practitioners", w.practitioners)}</div>
-    <div class="f"><span>Clinic locations</span>${checklist(lists.locations || [], "who.locations", w.locations)}</div>
-    <p class="hint">Leave a list clear to include every option. A visit must match all selected categories together. With a visit filter and Any date, the preview checks the past 12 months.</p>
-    <div class="inline"><button class="ghost" type="button" data-act="campaignAudience">Check audience size</button><output class="small" id="campaign-size" aria-live="polite"></output></div>
-  </div></div>`;
+  const w = rule.who, a = (w.campaignAudience ||= {}), L = S.lists || {}, M = S.meta.audience;
+  for (const k of ["ageBands", "genders", "places", "categories", "concessions"]) a[k] ||= [];
+  a.custom ||= {};
+  for (const f of L.customFields || []) a.custom[f.id] ||= [];
+  const A = "who.campaignAudience.";
+  const monthsSel = (key, none, each, below = 99) => `<select data-o="edit" data-k="${A}${key}" data-t="int" data-rr="1">${[[0, none], ...M.months.filter((n) => n < below).map((n) => [n, each(n)])].map(([v, l]) => opt(v, l, a[key] || 0)).join("")}</select>`;
+  const upper = (t) => t[0].toUpperCase() + t.slice(1);
+  const multiLoc = (L.locations || []).length > 1 || w.locations.length;
+  const visitPicks = a.visitMonths ? `<div class="f"><span>What for, who with, where <em>optional</em></span><div class="folds">
+      ${(L.categories || []).length || a.categories.length ? fold("cat", "Kind of appointment", a.categories.length, checklist([...new Set([...(L.categories || []), ...a.categories])].map((c) => ({ id: c, name: c })), A + "categories", a.categories)) : ""}
+      ${fold("types", "Appointment type", w.types.length, checklist(L.types || [], "who.types", w.types))}
+      ${fold("pracs", "Practitioner", w.practitioners.length, checklist(L.practitioners || [], "who.practitioners", w.practitioners))}
+      ${multiLoc ? fold("locs", "Clinic location", w.locations.length, checklist(L.locations || [], "who.locations", w.locations)) : ""}
+    </div><span class="hint">One visit has to fit everything you tick here${(L.categories || []).length ? ". A kind of appointment is the category you gave its appointment types in Cliniko" : ""}.</span></div>` : "";
+  const own = (L.customFields || []).length ? `<div class="f"><span>Your own Cliniko fields <em>optional</em></span><div class="folds">
+      ${L.customFields.map((f) => fold("cf-" + f.id, f.section ? `${f.section}: ${f.name}` : f.name, a.custom[f.id].length, checklist(f.options, `${A}custom.${f.id}`, a.custom[f.id]))).join("")}
+    </div><span class="hint">Tick-box and pick-one fields you have added to the patient file in Cliniko. A patient is in the group when any answer you tick is on their file.</span></div>` : "";
+  return `<div class="card">
+    <div class="sec stack"><h3>Who gets this email</h3>
+      <p class="hint">Only patients who have said yes to marketing emails in Cliniko and have an email address. Anyone who has unsubscribed is left out for you. Leave a group clear to include everyone.</p>
+      <div class="aud-sum"><span>This group</span><b id="e-sum">${esc(rule.summary || "Everyone who takes marketing emails")}</b></div></div>
+    <div class="sec stack"><h3>About the patient</h3>
+      <div class="f"><span>Age</span>${tickChips(A + "ageBands", M.ages.map((k) => [k, AGE_LABEL[k] || k]), a.ageBands)}</div>
+      <div class="f"><span>Gender</span>${tickChips(A + "genders", Object.entries(M.genders), a.genders)}<span class="hint">From the gender identity on their Cliniko file, or the sex when there isn't one.</span></div>
+      <label class="f"><span>Lives in <em>suburb, city or postcode, separated with commas</em></span><input data-o="edit" data-k="${A}places" data-t="list" value="${esc(a.places.join(", "))}" placeholder="e.g. Flat Bush, Botany, 2016" maxlength="400"></label>
+      <label class="f"><span>New patients</span>${monthsSel("newMonths", "Any time", (n) => `Added to Cliniko in ${pastMonths(n)}`)}</label>
+      ${(L.concessions || []).length ? `<div class="f"><span>Concession <em>optional</em></span><div class="folds">${fold("conc", "Concession type", a.concessions.length, checklist(L.concessions, A + "concessions", a.concessions))}</div></div>` : ""}
+      ${own}</div>
+    <div class="sec stack"><h3>Their visits</h3>
+      <label class="f"><span>Came in during</span>${monthsSel("visitMonths", "Any time (visits don’t matter)", (n) => upper(pastMonths(n)))}</label>
+      ${visitPicks}
+      <label class="f"><span>Leave out anyone who came in during</span>${monthsSel("notSeenMonths", "Nobody is left out", (n) => upper(pastMonths(n)), a.visitMonths || 99)}
+        <span class="hint">For a “we haven’t seen you in a while” email: came in during the past 12 months, but leave out the past 3.</span></label>
+      <p class="hint">A visit is an appointment the patient came to: cancelled and did-not-arrive ones don’t count, and neither do group classes yet.</p></div>
+    <div class="sec stack"><h3>How many patients</h3>
+      <div class="inline"><button class="ghost" type="button" data-act="campaignAudience">Count the patients</button><span class="hint">Read from Cliniko when you press it.</span></div>
+      <div class="aud-result" id="campaign-size" role="status" aria-live="polite" hidden></div>
+      <p class="hint">The group is saved with this draft. Nothing is sent to patients from here yet: Send me a test goes to your test inbox.</p></div>
+  </div>`;
 }
 function whoFields(r) {
   const L = S.lists || {}, w = r.who;
@@ -755,7 +791,7 @@ function setPath(obj, path, val) {
   for (const k of ks.slice(0, -1)) { if (x[k] == null) x[k] = {}; x = x[k]; }
   x[ks[ks.length - 1]] = val;
 }
-function dirty() { const audience = $("#campaign-size"); if (audience) audience.textContent = ""; S.dirty = true; const m = $("#savemsg"); if (m) m.textContent = "Changes not saved yet"; }
+function dirty() { const audience = $("#campaign-size"); if (audience) { audience.textContent = ""; audience.hidden = true; } S.dirty = true; const m = $("#savemsg"); if (m) m.textContent = "Changes not saved yet"; }
 function afterChange(o, k, rr) {
   if (o === "days") return;
   if (o === "ui" && k === "ui.view") { $("#pv")?.classList.toggle("phone", S.ui.view === "phone"); $$("#pv .seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === S.ui.view)); return; }
@@ -780,6 +816,11 @@ function afterChange(o, k, rr) {
       S.edit.timing = tr === "before" ? (m === "hours" ? { mode: "hours", hours: 2 } : d)
         : tr === "cancelled" ? (m === "day" ? { mode: "day", days: 3, hour: 10 } : d)
         : (m === "day" ? { mode: "day", days: 1, hour: 10 } : d);
+    }
+    if (k === "who.campaignAudience.visitMonths") { // what for / who with / where describe a visit, so they go when visits stop mattering
+      const w = S.edit.who, a = w.campaignAudience;
+      if (!a.visitMonths) { w.types = []; w.practitioners = []; w.locations = []; a.categories = []; }
+      else if (a.notSeenMonths >= a.visitMonths) a.notSeenMonths = 0;
     }
     if (rr || k === "on") return drawEditor();
     if (k === "name") { const h = $(".top h1"); if (h) h.textContent = S.edit.name || "Message"; }
@@ -821,6 +862,7 @@ document.addEventListener("change", async (e) => {
     const arr = getPath(S.edit, el.dataset.list);
     const i = arr.indexOf(el.value);
     if (el.checked && i < 0) arr.push(el.value); else if (!el.checked && i >= 0) arr.splice(i, 1);
+    const count = el.closest(".fold")?.querySelector("[data-count]"); if (count) count.textContent = chosenText(arr.length);
     dirty(); schedulePreview(); return;
   }
   if (el.dataset.act === "clinic") {
@@ -852,6 +894,8 @@ document.addEventListener("change", async (e) => {
   }
 });
 
+document.addEventListener("toggle", (e) => { const d = e.target; if (d.dataset?.fold) (S.ui.folds ||= {})[d.dataset.fold] = d.open; }, true);
+
 document.addEventListener("submit", async (e) => {
   const f = e.target.closest("form[data-form]"); if (!f) return;
   e.preventDefault();
@@ -868,18 +912,29 @@ document.addEventListener("submit", async (e) => {
 });
 
 const ACT = {
+  // A big clinic's count comes back in steps (Cliniko limits lookups a minute), so keep asking until it's done.
   async campaignAudience(el) {
-    const output = $("#campaign-size"), snapshot = JSON.stringify(S.edit.who);
+    const out = $("#campaign-size"), snapshot = JSON.stringify(S.edit.who);
+    const current = () => out.isConnected && JSON.stringify(S.edit.who) === snapshot;
+    const nf = (n) => Number(n || 0).toLocaleString("en-NZ");
+    const say = (text) => { out.hidden = false; out.className = "aud-result busy"; out.textContent = text; };
     el.disabled = true;
-    output.textContent = "Checking Cliniko…";
+    say("Asking Cliniko…");
     try {
-      const result = await post("campaign-audience", { rule: S.edit });
-      if (output.isConnected && JSON.stringify(S.edit.who) === snapshot) {
-        const count = plural(result.count, "eligible email address", "eligible email addresses");
-        output.textContent = result.partial ? `At least ${count}. The preview only scanned part of the records.` : count + ".";
+      let r = await post("campaign-audience", { rule: S.edit });
+      while (!r.done && current()) {
+        say(`Step ${r.step} of ${r.steps}: reading ${r.reading === "visits" ? "visits" : "patients"} from Cliniko${r.of ? ` (${nf(r.read)} of ${nf(r.of)})` : ""}…${r.waitMs > 1500 ? " Cliniko only allows so many lookups a minute, so a big clinic takes a few minutes. Keep this page open." : ""}`);
+        if (r.waitMs) await new Promise((ok) => setTimeout(ok, Math.min(r.waitMs, 60000) + 300));
+        if (!current()) break;
+        r = await post("campaign-audience", { check: r.check });
+      }
+      if (r.done && current()) {
+        out.className = "aud-result";
+        out.innerHTML = `<div class="n"><b>${nf(r.count)}</b><span>${r.count === 1 ? "patient" : "patients"} would get this email</span></div>
+          <p>Out of ${nf(r.canEmail)} who take marketing emails, from ${nf(r.patients)} patients in Cliniko. Counted by email address, so a family sharing one counts once.${r.partial ? " This clinic has more records than one count reads, so treat the number as a guide." : ""}</p>`;
       }
     } catch (err) {
-      if (output.isConnected && JSON.stringify(S.edit.who) === snapshot) output.textContent = err.message;
+      if (err.message !== "signed out" && current()) { out.hidden = false; out.className = "aud-result bad"; out.textContent = err.message; }
     } finally { el.disabled = false; }
   },
   editortab(el) { S.ui.editorTab = el.dataset.v; drawEditor(); },

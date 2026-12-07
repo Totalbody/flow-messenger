@@ -1,4 +1,3 @@
-import { previewAudience } from "../src/marketing-audience.js";
 // The admin API behind index.html: clinics, their settings and message rules,
 // previews and test sends, uploads, the dashboard and the activity log.
 // Gated by ADMIN_SECRET until clinics get their own logins.
@@ -16,6 +15,7 @@ import { checkClinic, sendDue, sendTest, receiptFile } from "../src/engine.js";
 import { appUrl } from "../src/track.js";
 import { localDay, addDays, atLocal, friendly } from "../src/time.js";
 import { bearer, secretMatches, readBody } from "../src/auth.js";
+import { GENDERS, MONTHS, marketingAgeBands, choiceFields, startScan, stepScan, scanProgress, scanResult, typesFor } from "../src/marketing-audience.js";
 
 const MAX_IMAGE = 1_500_000;
 
@@ -104,16 +104,54 @@ async function activity(clinic, f) {
 
 async function lists(clinic) {
   const api = client(open(clinic.cliniko_key, `clinic:${clinic.id}`));
-  const [types, pracs, biz] = await Promise.all([
+  // The last two only feed marketing groups, so a clinic whose key can't read them still gets the rest.
+  const [types, pracs, biz, concessions, publicSettings] = await Promise.all([
     api.all("/appointment_types?per_page=100", "appointment_types", 5),
     api.all("/practitioners?per_page=100", "practitioners", 5),
     api.all("/businesses?per_page=100", "businesses", 3),
+    api.all("/concession_types?per_page=100", "concession_types", 2).catch(() => []),
+    api.get("/settings/public").catch(() => null),
   ]);
+  const live = types.filter((t) => !t.archived_at);
   return {
-    types: types.filter((t) => !t.archived_at).map((t) => ({ id: String(t.id), name: t.name })),
+    types: live.map((t) => ({ id: String(t.id), name: t.name, category: String(t.category || "").trim() })),
+    categories: [...new Set(live.map((t) => String(t.category || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     practitioners: pracs.map((x) => ({ id: String(x.id), name: [x.title, x.first_name, x.last_name].filter(Boolean).join(" ") })),
     locations: biz.map((b) => ({ id: String(b.id), name: b.business_name || b.display_name || "Clinic", address: [b.address_1, b.city].filter(Boolean).join(", ") })),
+    concessions: concessions.filter((c) => !c.archived_at && c.name).map((c) => ({ id: String(c.id), name: String(c.name) })),
+    customFields: choiceFields(publicSettings?.patient_custom_fields_definition),
   };
+}
+
+// Counting a marketing group, a step at a time (src/marketing-audience.js). One count per clinic:
+// its row holds the state between steps (Cliniko patient ids and scrambled addresses, never a
+// name or an address itself). When the count finishes only the tally of lookups this minute
+// is kept, so the next count paces itself against Cliniko's limit too.
+async function countAudience(clinic, b, ruleOf) {
+  const api = client(open(clinic.cliniko_key, `clinic:${clinic.id}`));
+  const check = typeof b.check === "string" && /^[0-9a-f]{32}$/.test(b.check) ? b.check : null;
+  const { rows: [row] } = await db().query("SELECT id, state FROM audience_checks WHERE clinic_id=$1", [clinic.id]);
+  let state, id = check;
+  if (check) {
+    if (!row || row.id !== check || !row.state?.phase) return { status: 410, body: { error: "That count was stopped, or another one was started. Press Count again." } };
+    state = row.state;
+  } else {
+    const rule = ruleOf();
+    if (rule.trigger !== "campaign") return { status: 400, body: { error: "Choose a marketing draft." } };
+    // A count nobody finished doesn't keep its patient ids.
+    await db().query("UPDATE audience_checks SET state = jsonb_build_object('win', state->'win') WHERE updated_at < now() - interval '1 hour' AND state ? 'phase'");
+    // A category is whatever appointment types are in it today.
+    const typeList = rule.who.campaignAudience.categories.length ? await api.all("/appointment_types?per_page=100", "appointment_types", 5) : [];
+    state = startScan(rule.who, clinic.timezone, typesFor(rule.who, typeList));
+    if (row?.state?.win) state.win = row.state.win;
+    id = crypto.randomBytes(16).toString("hex");
+  }
+  const { rows } = await db().query("SELECT email FROM suppression WHERE clinic_id=$1", [clinic.id]);
+  const waitMs = await stepScan(api, state, new Set(rows.map((x) => x.email.toLowerCase())));
+  const done = state.phase === "done";
+  await db().query(`INSERT INTO audience_checks (clinic_id, id, state) VALUES ($1,$2,$3)
+    ON CONFLICT (clinic_id) DO UPDATE SET id=EXCLUDED.id, state=EXCLUDED.state, updated_at=now()`, [clinic.id, id, JSON.stringify(done ? { win: state.win } : state)]);
+  return { status: 200, body: done ? { done: true, ...scanResult(state) } : { done: false, check: id, waitMs, ...scanProgress(state) } };
 }
 
 export default async function handler(req, res) {
@@ -131,6 +169,7 @@ export default async function handler(req, res) {
             fonts: Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, { label: v.label, stack: v.stack, google: !!v.g }])),
             dryRun: process.env.MESSENGER_DRY_RUN === "1", fromEmail: process.env.FROM_EMAIL || "", appUrl: appUrl(req),
             webhook: !!process.env.RESEND_WEBHOOK_SECRET,
+            audience: { ages: Object.keys(marketingAgeBands), genders: GENDERS, months: MONTHS },
           },
         });
       }
@@ -139,7 +178,7 @@ export default async function handler(req, res) {
       if (action === "dashboard") return res.json(await dashboard(clinic, [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30));
       if (action === "activity") return res.json(await activity(clinic, req.query));
       if (action === "lists") {
-        try { return res.json(await lists(clinic)); } catch (e) { return res.json({ types: [], practitioners: [], locations: [], error: `Couldn't read Cliniko: ${e.message}` }); }
+        try { return res.json(await lists(clinic)); } catch (e) { return res.json({ types: [], categories: [], practitioners: [], locations: [], concessions: [], customFields: [], error: `Couldn't read Cliniko: ${e.message}` }); }
       }
       if (action === "assets") {
         const { rows } = await db().query("SELECT id, hash, mime, size, name, created_at FROM assets WHERE clinic_id=$1 ORDER BY id DESC LIMIT 60", [clinic.id]);
@@ -191,15 +230,13 @@ export default async function handler(req, res) {
       return res.json({ clinic: pub(c) });
     }
     if (action === "campaign-audience") {
-      const rule = ruleOf();
-      if (rule.trigger !== "campaign") return res.status(400).json({ error: "Choose a marketing draft." });
-      const { rows } = await db().query("SELECT email FROM suppression WHERE clinic_id=$1", [clinic.id]);
-      try {
-        const api = client(open(clinic.cliniko_key, `clinic:${clinic.id}`));
-        return res.json(await previewAudience(api, rule.who, clinic.timezone, new Set(rows.map((x) => x.email.toLowerCase()))));
-      } catch {
-        return res.status(502).json({ error: "Couldn’t check the audience in Cliniko. Try again shortly." });
+      let out;
+      try { out = await countAudience(clinic, b, ruleOf); }
+      catch (e) {
+        console.error("audience:", e.message);
+        return res.status(502).json({ error: "Couldn’t count the patients in Cliniko. Try again shortly." });
       }
+      return res.status(out.status).json(out.body);
     }
     if (action === "preview") {
       const s = draft(), rule = ruleOf();

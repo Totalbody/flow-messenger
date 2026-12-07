@@ -70,3 +70,12 @@ CREATE TABLE IF NOT EXISTS suppression (
   scope text NOT NULL DEFAULT 'all', reason text, created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (clinic_id, email)
 );
+
+-- A marketing group being counted (src/marketing-audience.js), one per clinic. A big clinic's
+-- count takes several steps; the state between them is kept here: Cliniko patient ids and
+-- scrambled addresses, nothing readable. When the count finishes (or after an hour) only
+-- the tally of Cliniko lookups this minute is left.
+CREATE TABLE IF NOT EXISTS audience_checks (
+  clinic_id bigint PRIMARY KEY REFERENCES clinics(id) ON DELETE CASCADE,
+  id text NOT NULL, state jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+);

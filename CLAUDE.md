@@ -105,6 +105,36 @@
   planned-signup preview video (`product/join/flow-messenger-signup-preview.*`) is no longer linked;
   the files stay. The owner has chosen one Flow app with Messenger as an add-on to Flow Forms
   ("option b") but said "not yet": the site doesn't mention or link it.
+- Marketing groups (owner, 7 Dec: "need audience target groups like gender/age groups, past 3/5/12
+  months - and whatever groups we can do with the cliniko categories"). A marketing draft's Audience
+  tab builds a group (`who.campaignAudience`, `cleanAudience` in `src/marketing-audience.js`): age
+  groups and gender (tick any; gender = gender_identity, else Cliniko's sex, as Female / Male /
+  Another gender / Not recorded), lives in (whole words in suburb, city, state or postcode), new
+  patients (created_at in the past N months), concession type, the clinic's OWN Cliniko tick-box and
+  pick-one patient fields (`choiceFields`, from `/settings/public`; any ticked answer on the file),
+  and visits: came in during the past N months (`MONTHS` 1 to 24) for a kind of appointment
+  (Cliniko's appointment type CATEGORY, resolved to today's types by `typesFor`), appointment type,
+  practitioner, location; and "leave out anyone who came in during the past M months" (lapsed).
+  Types/practitioners/locations/categories need a time, so they default visits to 12 months. A draft
+  saved before this (`ageBand`, typed `gender`) is carried over. `describeAudience` is the group in
+  words (the draft's summary on the Marketing list). Only patients with
+  `accepted_email_marketing` and an email, not archived, not on our suppression list; counted as
+  distinct addresses. A visit = an individual appointment that happened (not cancelled, not DNA,
+  before now); group classes aren't read.
+  Counting ("Count the patients", action `campaign-audience`) reads Cliniko live, in STEPS, because
+  a real clinic is more lookups than Cliniko's 200 a minute: `startScan`/`stepScan` are a small
+  state machine (visits, then patients; pages of 100, 4 side by side, `LIMITS` 90 a minute so two
+  minutes back to back stay under 200, 20 s a step, 400 pages a list then `partial`). The browser
+  posts `{rule}` then `{check}` until `done`, waiting `waitMs` between. State lives in
+  `audience_checks`, ONE row per clinic (a new count replaces the old; a stale `check` gets 410):
+  patient ids and scrambled (sha256) addresses only, emptied to the minute's tally when the count
+  ends or after an hour. No patient list is stored anywhere. NOT built: sending a draft to its group
+  (drafts are still test-send only), a stored patient index, occupation / referral source groups,
+  and reading treatment notes with AI for body areas (owner asked "at some stage": health
+  information used for marketing and sent to an AI provider is a privacy decision first; the
+  tick-box field route, e.g. "Main area treated", works today). Cliniko's API docs host is blocked
+  here: field names came from redguava/cliniko-api on GitHub; `/concession_types` is read
+  best-effort (a failure just hides that group).
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
