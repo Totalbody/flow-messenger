@@ -262,13 +262,25 @@ export default async function handler(req, res) {
         const out = await flowBrand(flow.clinicId, await readBody(req, 4_300_000));
         return res.status(out.status).json(out.body);
       }
+      // Flow Forms bills Messenger as an add-on: when a clinic's free days end with nothing to bill
+      // it pauses sending here ({hold: true}), and switches it back on once it is on the bill.
+      if (action === "flow-hold") {
+        if (req.method !== "POST" || flow.kind !== "srv") return res.status(403).json({ error: "Not allowed." });
+        const hb = await readBody(req, 10_000);
+        const { rows: [c] } = await db().query("SELECT id, active FROM clinics WHERE flow_clinic_id=$1", [flow.clinicId]);
+        if (!c) return res.status(404).json({ error: "Messenger isn't set up for this clinic yet." });
+        const on = hb.hold !== true;
+        if (c.active !== on) await db().query("UPDATE clinics SET active=$2 WHERE id=$1", [c.id, on]);
+        console.log("messenger: flow-hold", JSON.stringify({ clinic: String(c.id), hold: !on, was: c.active }));
+        return res.json({ wasActive: c.active, active: on });
+      }
       // Everything else is about the one clinic the pass names, whatever id the request carries.
       if (flow.kind !== "ui" || action === "create") return res.status(403).json({ error: "Not allowed." });
       const { rows: [mine] } = await db().query("SELECT id FROM clinics WHERE flow_clinic_id=$1", [flow.clinicId]);
       if (!mine) return res.status(404).json({ error: "Messenger isn't set up for this clinic yet. Open it from Flow Forms again." });
       req.query.id = String(mine.id);
       if (req.method === "POST") { b = { ...(await readBody(req, 3_000_000)), id: mine.id }; }
-    } else if (action === "flow-link" || action === "flow-brand") return res.status(403).json({ error: "Not allowed." });
+    } else if (action === "flow-link" || action === "flow-brand" || action === "flow-hold") return res.status(403).json({ error: "Not allowed." });
     if (req.method === "GET") {
       if (!action) {
         const { rows } = flow
