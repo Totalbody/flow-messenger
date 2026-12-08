@@ -24,6 +24,9 @@ const MAX_IMAGE = 1_500_000;
 function withSummaries(s) {
   return { ...s, messages: s.messages.map((m) => ({ ...m, builtin: BUILTINS.some((b) => b.id === m.id), summary: describe(m) })) };
 }
+// Switching sending on (it was off) starts clean: nothing that happened while it was off is
+// caught up on, and no email whose own time has already passed is sent late.
+const RESTART = "sending_since = CASE WHEN $3::boolean AND NOT active THEN now() ELSE sending_since END, checked_at = CASE WHEN $3::boolean AND NOT active THEN now() ELSE checked_at END";
 const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.shard, active: c.active, checkedAt: c.checked_at, createdAt: c.created_at, settings: withSummaries(settingsOf(c)) });
 
 // Made-up details for previews, timed so {day} reads naturally for each kind of message.
@@ -293,7 +296,7 @@ export default async function handler(req, res) {
         const { rows: [c] } = await db().query("SELECT id, active FROM clinics WHERE flow_clinic_id=$1", [flow.clinicId]);
         if (!c) return res.status(404).json({ error: "Messenger isn't set up for this clinic yet." });
         const on = hb.hold !== true;
-        if (c.active !== on) await db().query("UPDATE clinics SET active=$2 WHERE id=$1", [c.id, on]);
+        if (c.active !== on) await db().query(`UPDATE clinics SET active=$2::boolean, ${RESTART.replaceAll("$3", "$2")} WHERE id=$1`, [c.id, on]);
         console.log("messenger: flow-hold", JSON.stringify({ clinic: String(c.id), hold: !on, was: c.active }));
         return res.json({ wasActive: c.active, active: on });
       }
@@ -371,7 +374,7 @@ export default async function handler(req, res) {
     if (action === "settings") {
       const next = draft();
       const name = typeof b.name === "string" && b.name.trim() ? b.name.trim().slice(0, 120) : null;
-      const { rows: [c] } = await db().query("UPDATE clinics SET settings=$2, active=coalesce($3, active), name=coalesce($4, name) WHERE id=$1 RETURNING *",
+      const { rows: [c] } = await db().query(`UPDATE clinics SET settings=$2, active=coalesce($3::boolean, active), name=coalesce($4, name), ${RESTART} WHERE id=$1 RETURNING *`,
         [clinic.id, next, typeof b.active === "boolean" ? b.active : null, name]);
       // A message switched off takes its scheduled emails with it.
       const on = new Set(next.messages.filter((m) => m.on).map((m) => m.id));

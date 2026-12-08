@@ -121,7 +121,7 @@ export async function checkClinic(clinic, now = new Date()) {
 
   const cache = new Map();
   const look = (path) => { if (!cache.has(path)) cache.set(path, api.get(path).catch(() => null)); return cache.get(path); };
-  const ctx = { now, tz, quiet: s.quiet };
+  const ctx = { now, tz, quiet: s.quiet, startedAt: clinic.sending_since ? new Date(clinic.sending_since) : null };
 
   // Receipts. A first check only looks at the last few minutes, like visits do.
   const paidFrom = new Date(fromD - (clinic.checked_at ? PAID_GRACE_MS : 0));
