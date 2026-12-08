@@ -1,30 +1,30 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.080
-Start by creating the invoice in Cliniko.
+00:00:00.160 --> 00:00:02.133
+Here’s how the receipt works.
 
-00:00:02.300 --> 00:00:05.100
-The invoice is linked to Jamie’s appointment at Flat
-Bush.
+00:00:02.463 --> 00:00:07.176
+First, make the invoice in Cliniko and link it to
+Jamie’s appointment.
 
-00:00:05.320 --> 00:00:07.720
-Creating the invoice alone doesn’t send the receipt.
+00:00:08.493 --> 00:00:12.791
+Then put the payment through and apply it to that
+invoice.
 
-00:00:11.000 --> 00:00:13.720
-Record the payment and apply it to the correct invoice.
+00:00:13.121 --> 00:00:15.876
+Once it’s paid in full, save it.
 
-00:00:13.940 --> 00:00:15.700
-Save when the full amount has been paid.
+00:00:16.893 --> 00:00:20.009
+You can see the balance is zero here.
 
-00:00:18.200 --> 00:00:23.480
-With the balance at zero, Flow Messenger picks up the
-eligible paid invoice and applies the enabled Receipt
-rule.
+00:00:20.339 --> 00:00:27.421
+If the receipt email is switched on and the invoice
+matches your settings, Flow Messenger picks it up.
 
-00:00:27.000 --> 00:00:29.415
-Jamie gets this receipt email automatically.
+00:00:29.393 --> 00:00:32.516
+This is what Jamie gets in their inbox.
 
-00:00:29.635 --> 00:00:34.035
-It shows what was paid, and the PDF is available if the
-clinic enables attachments.
+00:00:32.846 --> 00:00:39.135
+They can see what they paid for and, if you’ve turned
+it on, open the PDF.
 

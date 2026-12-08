@@ -1,19 +1,14 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.560
-In Cliniko, book a follow-up for a returning patient.
+00:00:00.160 --> 00:00:03.686
+Now say Jamie’s coming back for a follow-up.
 
-00:00:02.780 --> 00:00:05.260
-Here Jamie is booked with Riley Morgan at Flat Bush.
+00:00:04.016 --> 00:00:09.516
+We book them in with Riley at Flat Bush and save it in
+Cliniko.
 
-00:00:05.480 --> 00:00:06.440
-Save the appointment.
-
-00:00:09.700 --> 00:00:12.580
-Flow Messenger checks the enabled booking confirmation
-rule.
-
-00:00:12.800 --> 00:00:16.480
-When the appointment matches, Jamie gets the confirmed
-date, time, location and directions.
+00:00:12.577 --> 00:00:20.850
+If your confirmation is switched on for that booking,
+Jamie gets an email with the time, the clinic address
+and directions.
 
