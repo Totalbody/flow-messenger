@@ -157,7 +157,7 @@
   is pinned to the ONE clinic whose `clinics.flow_clinic_id` matches, whatever id the request
   carries, and can't create clinics; `flow-link` (srv only) makes sure that clinic exists: a key
   print first, the Cliniko key only when needed, an unlinked clinic with the same key adopted, a new
-  one in test mode. The admin password still sees every clinic at the plain address.
+  one in test mode AND PAUSED (`active` false; owner, 8 Dec: "I'm getting lots of test messages" — the first cron run after her clinic was linked sent 45 test emails, one per booked visit; the clinic ticks "Sending is on" in Settings when ready). The admin password still sees every clinic at the plain address.
   `vercel.json`: `/` may be framed only by https://app.flowforms.nz (frame-ancestors; a second
   Flow Forms address needs adding there), every other path keeps X-Frame-Options DENY.
   `FLOW_APP_URL` (default https://app.flowforms.nz) is the only origin a pass is taken from once
