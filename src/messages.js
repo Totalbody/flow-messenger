@@ -23,7 +23,7 @@ export const REASONS = {
   "40": "Away", "60": "Work", "50": "Other", none: "No reason given",
 };
 
-export const BLOCK_TYPES = ["heading", "text", "button", "image", "video", "details", "receipt", "score", "divider", "spacer"];
+export const BLOCK_TYPES = ["heading", "text", "button", "image", "video", "details", "receipt", "score", "form", "divider", "spacer"];
 
 // Words a clinic can put in curly brackets. The engine fills them per patient.
 export const TAGS = {
@@ -57,6 +57,15 @@ const R = () => ({ t: "receipt" });
 // The 0 to 10 question. Wording a clinic leaves blank falls back to these.
 export const SCORE_DEFAULTS = { question: "How likely are you to recommend {clinic} to a friend or family member?", low: "Not likely", high: "Very likely" };
 const SC = () => ({ t: "score", ...SCORE_DEFAULTS });
+// The patient's form (owner, 9 Dec): a button to their Flow Forms form, made for them as the email goes.
+export const FORM_DEFAULTS = {
+  lead: "Please fill in your form before your visit. It only takes a few minutes.",
+  text: "Fill in my form",
+  note: "This link is just for you, so please don't forward it.",
+};
+// Messages with a visit still to come: the only ones a form button is offered in.
+export const FORM_TRIGGERS = ["booked", "before"];
+const FM = () => ({ t: "form", ...FORM_DEFAULTS, url: "", skipDone: true });
 
 export const BUILTINS = [
   {
@@ -65,7 +74,7 @@ export const BUILTINS = [
     content: {
       subject: "Welcome to {clinic}, {first_name}",
       preheader: "Everything you need for your first visit",
-      blocks: [H("Welcome, {first_name}"), T("We're looking forward to meeting you on **{when}**."), T("Please arrive 5 minutes early and wear clothes you can move in."), D()],
+      blocks: [H("Welcome, {first_name}"), T("We're looking forward to meeting you on **{when}**."), T("Please arrive 5 minutes early and wear clothes you can move in."), D(), FM()],
     },
   },
   {
@@ -195,6 +204,8 @@ function cleanBlock(b) {
       return { t: "details", ...(b.type ? { type: true } : {}), ...(Object.keys(headings).length ? { headings } : {}) };
     }
     case "receipt": return { t: "receipt" };
+    case "form": return { t: "form", lead: str(b.lead ?? FORM_DEFAULTS.lead, 400).trim(), text: str(b.text, 60).trim() || FORM_DEFAULTS.text,
+      note: str(b.note ?? FORM_DEFAULTS.note, 200).trim(), url: cleanUrl(b.url).startsWith("http") ? cleanUrl(b.url) : "", skipDone: b.skipDone !== false, align };
     case "score": return { t: "score", question: str(b.question, 200).trim() || SCORE_DEFAULTS.question, low: str(b.low, 40).trim() || SCORE_DEFAULTS.low, high: str(b.high, 40).trim() || SCORE_DEFAULTS.high };
     default: return { t: b.t };
   }

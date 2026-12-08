@@ -62,6 +62,7 @@ const I = {
   receipt: P('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'),
   birthday: P('<path d="M4 21V12h16v9M2 21h20M4 16c2 1.5 4 1.5 6 0s4-1.5 6 0 2 1 4 0M12 12V8M12 5.5c.8-.7.8-1.8 0-2.5-.8.7-.8 1.8 0 2.5z"/>'),
   score: P('<rect x="2" y="8" width="5" height="8" rx="1"/><rect x="9.5" y="8" width="5" height="8" rx="1"/><rect x="17" y="8" width="5" height="8" rx="1"/>'),
+  form: P('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/>'),
   feedback: P('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>'),
 };
 const TCOL = { booked: ["#E6F0EA", "#2E6450"], before: ["#E5EEF8", "#2F5E8C"], after: ["#FCF4D7", "#7A5600"], cancelled: ["#FBE6EC", "#B81E4E"], dna: ["#FDECDD", "#A64B08"], lapsed: ["#F1ECF8", "#5B3F86"], paid: ["#DFF3F1", "#13706A"], birthday: ["#FDE8F3", "#A2306E"] };
@@ -463,7 +464,7 @@ function drawEditor() {
           <label class="f"><span>Preview text <em>shows after the subject in most inboxes</em></span><input id="e-pre" data-o="edit" data-k="content.preheader" value="${esc(r.content.preheader)}" maxlength="200"></label>
           ${tagRow()}</div></div>
         <div class="sec"><h3>Email content</h3><div class="blocks">${r.content.blocks.map(blockCard).join("") || `<p class="muted">No content yet — add a heading and some text below.</p>`}</div>
-          <div class="addblk">${[["heading", "Heading"], ["text", "Text"], ["button", "Button"], ["image", "Picture"], ["video", "Video"], ...(!campaign ? [["details", "Appointment details"]] : []), ...(r.trigger === "paid" ? [["receipt", "Receipt"]] : []), ["score", "Feedback 0–10"], ["divider", "Line"], ["spacer", "Space"]].map(([t, l]) => `<button data-act="addblock" data-type="${t}">${I[t]}${l}</button>`).join("")}</div></div>
+          <div class="addblk">${[["heading", "Heading"], ["text", "Text"], ["button", "Button"], ["image", "Picture"], ["video", "Video"], ...(!campaign ? [["details", "Appointment details"]] : []), ...(r.trigger === "paid" ? [["receipt", "Receipt"]] : []), ["score", "Feedback 0–10"], ...(["booked", "before"].includes(r.trigger) && !r.content.blocks.some((b) => b.t === "form") ? [["form", "Form button"]] : []), ["divider", "Line"], ["spacer", "Space"]].map(([t, l]) => `<button data-act="addblock" data-type="${t}">${I[t]}${l}</button>`).join("")}</div></div>
       </div>
       <div class="savebar"><button data-act="save">${I.check}Save</button><button class="ghost" data-act="testsend">${I.send}Send me a test</button>
         ${builtin ? `<button class="quiet" data-act="restore">Restore the original wording</button>` : r.isNew ? "" : `<button class="danger" data-act="delete">${I.trash}Delete</button>`}
@@ -609,7 +610,7 @@ function tagRow(target) {
   const campaignTags = ["first_name", "last_name", "clinic", "clinic_booking_url", "review_url", "website", "phone"];
   return `<div><span class="hint">Insert a detail — click one to add it where your cursor is:</span><div class="tagrow" style="margin-top:6px">${Object.entries(S.meta.tags).filter(([k]) => S.edit?.trigger === "campaign" ? campaignTags.includes(k) : paid || !rt.includes(k)).map(([k, v]) => `<button data-act="tag" data-tag="${k}" title="${esc(v)}">{${k}}</button>`).join("")}</div></div>`;
 }
-const LABEL = { heading: "Heading", text: "Text", button: "Button", image: "Picture", video: "Video", details: "Appointment details", receipt: "Receipt", score: "Feedback 0–10", divider: "Line", spacer: "Space" };
+const LABEL = { heading: "Heading", text: "Text", button: "Button", image: "Picture", video: "Video", details: "Appointment details", receipt: "Receipt", score: "Feedback 0–10", form: "Form button", divider: "Line", spacer: "Space" };
 function alignSeg(i, cur, opts = [["left", "Left"], ["center", "Centre"]]) { return seg(`content.blocks.${i}.align`, opts, cur, "edit", true); }
 function blockCard(b, i, all) {
   const k = (f) => `content.blocks.${i}.${f}`;
@@ -641,6 +642,17 @@ function blockCard(b, i, all) {
     <div class="grid2"><label class="f"><span>Under the 0</span><input id="b${i}-low" data-o="edit" data-k="${k("low")}" value="${esc(b.low)}" maxlength="40"></label>
     <label class="f"><span>Under the 10</span><input id="b${i}-high" data-o="edit" data-k="${k("high")}" value="${esc(b.high)}" maxlength="40"></label></div>
     <span class="hint">Eleven buttons, 0 to 10. A tap opens a short page where the patient can add a comment and press Send. Patients who give 9 or 10 are then asked for a review (your review link). Every answer is on the Feedback page.</span>`;
+  if (b.t === "form") {
+    const linked = clinic()?.flowLinked, visit = ["booked", "before"].includes(S.edit.trigger);
+    body = `<p class="muted small">${!visit ? "Only works in a message sent before a visit (when booked, or before the appointment)." : linked
+      ? "Each patient gets a link of their own: your Flow Forms form for that visit (picked by appointment type, like the iPad), already filled in from their Cliniko file, and filed straight onto their record. It stops working the day after the visit. In test mode you get the form without anyone's details."
+      : "Your clinic isn't on Flow Forms here, so patients get the form address you put below (a blank form). With Flow Forms, each patient gets their own form, already filled in."}</p>
+    <label class="f"><span>Words above the button <em>optional</em></span><textarea id="b${i}-lead" data-o="edit" data-k="${k("lead")}" rows="2" maxlength="400">${esc(b.lead)}</textarea></label>
+    <div class="grid2"><label class="f"><span>Button words</span><input id="b${i}-text" data-o="edit" data-k="${k("text")}" value="${esc(b.text)}" maxlength="60"></label>
+    <label class="f"><span>Under the button <em>only with their own link</em></span><input id="b${i}-note" data-o="edit" data-k="${k("note")}" value="${esc(b.note)}" maxlength="200"></label></div>
+    ${linked ? `<label class="check"><input type="checkbox" data-o="edit" data-k="${k("skipDone")}"${b.skipDone ? " checked" : ""}>Leave the button out if they've already filled in this form <span class="hint">uses the form's own "offer it again after" setting in Flow Forms</span></label>` : ""}
+    <label class="f"><span>${linked ? "If Flow Forms can't be reached, use this address <em>optional</em>" : "Your form's address"}</span><input id="b${i}-url" data-o="edit" data-k="${k("url")}" value="${esc(b.url)}" placeholder="https://…"></label>${alignSeg(i, b.align)}`;
+  }
   if (b.t === "divider") body = `<p class="muted small">A thin line across the email.</p>`;
   if (b.t === "spacer") body = `<label class="f"><span>Height <em>${b.size}px</em></span><input type="range" min="8" max="64" step="4" data-o="edit" data-k="${k("size")}" data-t="int" value="${b.size}"></label>`;
   return `<div class="blk"><div class="bh"><b>${I[b.t]}${LABEL[b.t]}</b>
@@ -1075,7 +1087,7 @@ const ACT = {
   },
   new(el) { S.ui.newTrigger = el.dataset.trigger; location.hash = "#/messages/new"; },
   addblock(el) {
-    const t = el.dataset.type, b = { heading: { t, text: "A heading", align: "left" }, text: { t, text: "", align: "left" }, button: { t, text: "Book online", url: "{booking_url}", align: "left" }, image: { t, src: "", alt: "", url: "", width: 100, align: "center" }, video: { t, url: "", text: "Watch the video" }, details: { t }, receipt: { t }, score: { t, question: "How likely are you to recommend {clinic} to a friend or family member?", low: "Not likely", high: "Very likely" }, divider: { t }, spacer: { t, size: 20 } }[t];
+    const t = el.dataset.type, b = { heading: { t, text: "A heading", align: "left" }, text: { t, text: "", align: "left" }, button: { t, text: "Book online", url: "{booking_url}", align: "left" }, image: { t, src: "", alt: "", url: "", width: 100, align: "center" }, video: { t, url: "", text: "Watch the video" }, details: { t }, receipt: { t }, score: { t, question: "How likely are you to recommend {clinic} to a friend or family member?", low: "Not likely", high: "Very likely" }, form: { t, lead: "Please fill in your form before your visit. It only takes a few minutes.", text: "Fill in my form", note: "This link is just for you, so please don't forward it.", url: "", skipDone: true, align: "left" }, divider: { t }, spacer: { t, size: 20 } }[t];
     S.edit.content.blocks.push(b); dirty(); drawEditor();
     const cards = $$(".blk"); cards[cards.length - 1]?.scrollIntoView({ block: "center", behavior: "smooth" });
     if (t === "image") { S.ui.pick = S.edit.content.blocks.length - 1; drawEditor(); }

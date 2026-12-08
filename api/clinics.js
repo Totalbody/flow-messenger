@@ -7,7 +7,7 @@ import { seal, open } from "../src/seal.js";
 import { client } from "../src/cliniko.js";
 import { settingsOf, normaliseSettings, bookingUrlFor, locationFor } from "../src/settings.js";
 import { renderEmail } from "../src/templates.js";
-import { TRIGGERS, TAGS, RECEIPT_TAGS, BLOCK_TYPES, BUILTINS, REASONS, normaliseRule, starterFor } from "../src/messages.js";
+import { TRIGGERS, TAGS, RECEIPT_TAGS, BLOCK_TYPES, BUILTINS, REASONS, FORM_TRIGGERS, normaliseRule, starterFor } from "../src/messages.js";
 import { amounts, currencyFor } from "../src/receipt.js";
 import { FONTS } from "../src/fonts.js";
 import { describe } from "../src/triggers.js";
@@ -27,7 +27,7 @@ function withSummaries(s) {
 // Switching sending on (it was off) starts clean: nothing that happened while it was off is
 // caught up on, and no email whose own time has already passed is sent late.
 const RESTART = "sending_since = CASE WHEN $3::boolean AND NOT active THEN now() ELSE sending_since END, checked_at = CASE WHEN $3::boolean AND NOT active THEN now() ELSE checked_at END";
-const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.shard, active: c.active, checkedAt: c.checked_at, createdAt: c.created_at, settings: withSummaries(settingsOf(c)) });
+const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.shard, active: c.active, flowLinked: !!c.flow_clinic_id, checkedAt: c.checked_at, createdAt: c.created_at, settings: withSummaries(settingsOf(c)) });
 
 // Made-up details for previews, timed so {day} reads naturally for each kind of message.
 function sample(rule, clinic, s, now = new Date()) {
@@ -392,7 +392,9 @@ export default async function handler(req, res) {
     }
     if (action === "preview") {
       const s = draft(), rule = ruleOf();
-      const mail = renderEmail(rule, sample(rule, clinic, s), s.brand, { appUrl: appUrl(req) });
+      // A clinic on Flow Forms sees the form button as a patient gets it (a link of their own).
+      const form = clinic.flow_clinic_id && FORM_TRIGGERS.includes(rule.trigger) ? { url: "https://form.example/your-form", own: true } : null;
+      const mail = renderEmail(rule, { ...sample(rule, clinic, s), ...(form ? { form } : {}) }, s.brand, { appUrl: appUrl(req) });
       return res.json({ ...mail, summary: describe(rule, b.names || {}) });
     }
     if (action === "pdf") {
