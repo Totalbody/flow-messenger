@@ -98,13 +98,12 @@
   subscription - the join clinic button hard to find - lets offer free trail 14 days"). No pilot,
   "proposed" or "New Zealand clinics" wording is left on the site. "Start free trial" is the green
   button in the header (every width), the hero, the pricing card, a closing band and the footer; all
-  go to `product/join/`, which is "Start your free trial". That form is STILL an enquiry: it opens an
-  email to support@flowforms.nz (`join.js`) and the page says so ("we'll get in touch"), because
-  self-service sign-up, clinic logins and billing aren't built (draft PRs only). A trial is set up,
-  timed and billed by hand until they are; don't write copy that promises an instant account. The
+  go to Flow's sign-up, https://app.flowforms.nz/start?app=messenger (owner, 8 Dec: "buy either forms or
+  messenger or both"): one sign-in, Messenger ticked first, Forms offered beside it, a real 14-day
+  trial with no card. `product/join/` now only forwards there (old links); its enquiry form is gone.
+  "Open app" became "Sign in" (app.flowforms.nz/sign-in). The
   planned-signup preview video (`product/join/flow-messenger-signup-preview.*`) is no longer linked;
-  the files stay. The owner has chosen one Flow app with Messenger as an add-on to Flow Forms
-  ("option b") but said "not yet": the site doesn't mention or link it.
+  the files stay. The FAQ says Flow Forms can be tried at the same time with the same sign-in.
 - Marketing groups (owner, 7 Dec: "need audience target groups like gender/age groups, past 3/5/12
   months - and whatever groups we can do with the cliniko categories"). A marketing draft's Audience
   tab builds a group (`who.campaignAudience`, `cleanAudience` in `src/marketing-audience.js`): age
@@ -165,6 +164,12 @@
   login. Billing for the add-on is not built.
 - Flow Forms branding (owner, 8 Dec: "should the flow forms logo also be used in messenger as well? … yes build that"). Action `flow-brand` (POST, "srv" pass only; `flowBrand` in `api/clinics.js`, body up to 4.3 MB): Flow Forms hands over `{brand: {logo, logoDark (data URLs), colour, displayName, phone, email, website, address}}`; pictures go through `saveImage` (the same check as an upload), only what is given is taken, and fonts, header style, booking/review links and the rest of `settings.brand` are left alone. Flow Forms sends it once when a clinic is first made here, and again when the clinic presses "Use my Flow Forms branding" on the Branding page (framed only: the page asks the page around it, { flowMessenger: "brand" } → { flowMessengerBrand: [what was taken] | null }, then reloads the clinic). After that the two brandings are separate.
 - Billing as a Flow Forms add-on (owner, 8 Dec: "link the current stripe we have for forms to messenger as well same company just an add on"). Flow Forms bills it: Messenger itself charges nothing. Action `flow-hold` (POST, "srv" pass only; `{hold: true|false}`) sets the linked clinic's `active` (sending on/off) and answers `{wasActive, active}`: Flow Forms holds a clinic whose 14 free days ended with nothing to bill, and lets it go again once Messenger is on its Flow Forms bill (only when it had held a clinic that was sending). Logged as `messenger: flow-hold`.
+- Messenger on its own (owner, 8 Dec: "buy either forms or messenger or both … if just messenger then
+  they should see just that"). Sign-up is Flow Forms' (`/start`, `/onboarding` there): a clinic picks
+  Forms, Messenger or both, each on one Flow plan. A Messenger-only clinic is a Flow Forms clinic with
+  `forms` false, so its sign-in, Cliniko key, team and Billing are Flow Forms'; this app is made for it
+  the first time a Messenger page opens there (flow-link: test mode AND paused, as before). Nothing
+  changed here for it.
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
