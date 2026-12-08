@@ -13,6 +13,7 @@ export const TRIGGERS = {
   dna:       { label: "When a patient doesn't arrive" },
   lapsed:    { label: "When a patient hasn't been back" },
   paid:      { label: "When an invoice is paid" },
+  birthday:  { label: "On a patient's birthday" },
   campaign:  { label: "Marketing draft" },
 };
 
@@ -22,7 +23,7 @@ export const REASONS = {
   "40": "Away", "60": "Work", "50": "Other", none: "No reason given",
 };
 
-export const BLOCK_TYPES = ["heading", "text", "button", "image", "video", "details", "receipt", "divider", "spacer"];
+export const BLOCK_TYPES = ["heading", "text", "button", "image", "video", "details", "receipt", "score", "divider", "spacer"];
 
 // Words a clinic can put in curly brackets. The engine fills them per patient.
 export const TAGS = {
@@ -53,6 +54,9 @@ const H = (text) => ({ t: "heading", text });
 const B = (text, url) => ({ t: "button", text, url });
 const D = () => ({ t: "details" });
 const R = () => ({ t: "receipt" });
+// The 0 to 10 question. Wording a clinic leaves blank falls back to these.
+export const SCORE_DEFAULTS = { question: "How likely are you to recommend {clinic} to a friend or family member?", low: "Not likely", high: "Very likely" };
+const SC = () => ({ t: "score", ...SCORE_DEFAULTS });
 
 export const BUILTINS = [
   {
@@ -128,6 +132,26 @@ export const BUILTINS = [
       blocks: [H("Thanks for your payment"), T("Hi {first_name}, here's your receipt for your records."), R()],
     },
   },
+  {
+    // Off until a clinic chooses it. Only patients seen lately, and never twice in a year.
+    id: "birthday", name: "Happy birthday", on: false, trigger: "birthday", timing: { hour: 9 },
+    who: { patients: "all", seenMonths: 24 }, options: { marketing: true },
+    content: {
+      subject: "Happy birthday, {first_name}!",
+      preheader: "From all of us at {clinic}",
+      blocks: [H("Happy birthday, {first_name}!"), T("Everyone at {clinic} hopes you have a great day, and a year that keeps you moving.")],
+    },
+  },
+  {
+    // Patient satisfaction (NPS). Each number is a link; the answer and any comment show on Feedback.
+    id: "feedback", name: "How did we do?", on: false, trigger: "after", timing: { mode: "day", days: 1, hour: 10 },
+    who: { patients: "all" }, options: { askEveryMonths: 3, alertLow: true },
+    content: {
+      subject: "How was your visit, {first_name}?",
+      preheader: "One quick question, one tap",
+      blocks: [H("How did we do?"), T("Thanks for coming in, {first_name}. One quick question — just tap a number."), SC()],
+    },
+  },
 ];
 
 export const BUILTIN_IDS = new Set(BUILTINS.map((m) => m.id));
@@ -171,6 +195,7 @@ function cleanBlock(b) {
       return { t: "details", ...(b.type ? { type: true } : {}), ...(Object.keys(headings).length ? { headings } : {}) };
     }
     case "receipt": return { t: "receipt" };
+    case "score": return { t: "score", question: str(b.question, 200).trim() || SCORE_DEFAULTS.question, low: str(b.low, 40).trim() || SCORE_DEFAULTS.low, high: str(b.high, 40).trim() || SCORE_DEFAULTS.high };
     default: return { t: b.t };
   }
 }
@@ -190,6 +215,7 @@ function cleanTiming(trigger, t = {}) {
       : { mode: "hours", hours: clampInt(t.hours, 1, 72, 3) };
     case "lapsed": return { weeks: clampInt(t.weeks, 1, 104, 8), hour: clampInt(t.hour, 6, 21, 10) };
     case "paid": return { delayMins: clampInt(t.delayMins, 0, 7 * 24 * 60, 0) };
+    case "birthday": return { hour: clampInt(t.hour, 6, 21, 9) };
     default: return {};
   }
 }
@@ -209,7 +235,7 @@ export function normaliseRule(r, fallback) {
     timing: cleanTiming(trigger, r?.timing || (trigger === base.trigger ? base.timing : {})),
     who: {
       // A receipt is about an invoice, not a first or later visit.
-      patients: trigger !== "paid" && ["all", "new", "returning"].includes(who.patients) ? who.patients : "all",
+      patients: !["paid", "birthday"].includes(trigger) && ["all", "new", "returning"].includes(who.patients) ? who.patients : "all",
       types: ids(who.types), typesMode: who.typesMode === "except" ? "except" : "only",
       practitioners: ids(who.practitioners), locations: ids(who.locations),
       skipWords: words(who.skipWords),
@@ -217,6 +243,8 @@ export function normaliseRule(r, fallback) {
       // A marketing draft's group (src/marketing-audience.js). Naming an appointment type,
       // practitioner or location is about a visit, so it gets a time to look in.
       ...(trigger === "campaign" ? { campaignAudience: cleanAudience(who.campaignAudience, !!(ids(who.types).length || ids(who.practitioners).length || ids(who.locations).length)) } : {}),
+      // Birthdays: only patients with a visit in the past N months (0 = anyone on file).
+      ...(trigger === "birthday" ? { seenMonths: clampInt(who.seenMonths, 0, 120, 24) } : {}),
       ...(trigger === "paid" ? { billedTo: who.billedTo === "any" ? "any" : "patient", skipPayers: phrases(who.skipPayers) } : {}),
     },
     options: {
@@ -224,6 +252,12 @@ export function normaliseRule(r, fallback) {
       skipIfRebooked: !!opt.skipIfRebooked,
       marketing: trigger === "campaign" || (trigger !== "paid" && !!opt.marketing),
       ...(trigger === "paid" ? { pdf: opt.pdf !== false } : {}),
+      // Birthdays: only patients who ticked "accepts marketing emails" in Cliniko.
+      ...(trigger === "birthday" ? { consentOnly: !!opt.consentOnly } : {}),
+      // Don't send it again to a patient who had it in the past N months (0 = every time).
+      ...(["after", "lapsed"].includes(trigger) ? { askEveryMonths: clampInt(opt.askEveryMonths, 0, 24, 0) } : {}),
+      // A score of 6 or less (with any comment) is emailed to the clinic.
+      ...(blocks.some((b) => b.t === "score") ? { alertLow: opt.alertLow !== false } : {}),
     },
     content: {
       subject: str(content.subject, 200) || "A message from {clinic}",

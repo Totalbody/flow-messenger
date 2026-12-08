@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS clinics (
   active boolean NOT NULL DEFAULT true, checked_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS daily_on text;
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS flow_clinic_id text;
+ALTER TABLE clinics ADD COLUMN IF NOT EXISTS birthday_scan jsonb;
 CREATE UNIQUE INDEX IF NOT EXISTS clinics_flow_clinic ON clinics (flow_clinic_id) WHERE flow_clinic_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS queue (
   id bigserial PRIMARY KEY, clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
@@ -67,4 +68,10 @@ CREATE TABLE IF NOT EXISTS suppression (
   PRIMARY KEY (clinic_id, email));
 CREATE TABLE IF NOT EXISTS audience_checks (
   clinic_id bigint PRIMARY KEY REFERENCES clinics(id) ON DELETE CASCADE,
-  id text NOT NULL, state jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());`;
+  id text NOT NULL, state jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS feedback (
+  queue_id bigint PRIMARY KEY REFERENCES queue(id) ON DELETE CASCADE,
+  clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+  score int NOT NULL CHECK (score BETWEEN 0 AND 10), comment text, test boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), alerted_at timestamptz);
+CREATE INDEX IF NOT EXISTS feedback_clinic ON feedback (clinic_id, created_at);`;

@@ -51,8 +51,7 @@
   practitioner links per id, and never touches test/live mode or the test address. Everything goes
   through the same settings save, so normaliseSettings is the only gate. A clinic's own setup (e.g.
   TBP's, built from tbp-cliniko-proxy's wording) is a FILE the clinic imports, never code in this repo.
-  Not carried over from the proxy (needs features FM doesn't have): NPS/review flow, birthday,
-  school holidays, invoice reminders/statements, calendar invites, manage-booking links,
+  Not carried over from the proxy (needs features FM doesn't have): school holidays, invoice reminders/statements, calendar invites, manage-booking links,
   per-patient pre-filled intake links, AI-written cohort bodies.
 - Receipts (owner, 3 Dec: "add in receipts as well - triggers when someone pays in cliniko"): trigger
   `paid`, built-in `receipt` (OFF by default — many clinics already email receipts from Cliniko).
@@ -170,6 +169,35 @@
   `forms` false, so its sign-in, Cliniko key, team and Billing are Flow Forms'; this app is made for it
   the first time a Messenger page opens there (flow-link: test mode AND paused, as before). Nothing
   changed here for it.
+- Birthdays and patient feedback (owner, 8 Dec: "can we add in birthday emails as well. and patient
+  satisfaction or nps if we dont have that as well"). Both built-ins start OFF.
+  BIRTHDAY: trigger `birthday`, built-in `birthday` ("Happy birthday", 9am, marketing so a
+  marketing unsubscribe stops it). Cliniko finds patients only by an EXACT date_of_birth, so a day's
+  birthdays are one `/patients?q[]=date_of_birth:=` per birth year (`birthdayDates`, 105 years;
+  29 Feb wished on 28 Feb in a non-leap year), 20 a run (`BIRTHDAY_DATES_PER_RUN`), progress in
+  `clinics.birthday_scan` {day, done}: about 30 minutes after local midnight the day is done. Only a
+  patient with an email, not archived, with a visit that happened in the past `who.seenMonths` (24
+  default; 0 = anyone; read with one appointments lookup per birthday patient) and, if
+  `options.consentOnly`, accepted_email_marketing, is queued; nobody else is written anywhere.
+  Ref `b<patient id>@<year>`: once a year. A wish that quiet hours would push into tomorrow isn't
+  queued, and one still waiting the next day is skipped ("the birthday has passed"). Re-read just
+  before sending: archived / gone → skipped. The queue row keeps the last visit's
+  practitioner/location so {booking_url} works.
+  FEEDBACK (NPS): block type `score` (question, low/high words; `SCORE_DEFAULTS`) renders 0 to 10 as
+  eleven links signed per row and number (`scoreUrl`/`verifyScore` in src/track.js). Built-in
+  `feedback` ("How did we do?"): trigger after, the day after at 10am, `options.askEveryMonths` 3
+  (any after/lapsed message can have it: skipped if that patient was sent the same message within N
+  months) and `options.alertLow`. `api/feedback.js`: GET only SHOWS a page with the tapped number
+  chosen (mail apps' link scanners open every link, so nothing is recorded on a GET; it counts as a
+  click); the patient can change it, add a comment (2000 chars) and press Send (POST) → `feedback`
+  table (one answer per email, upserted; `test` for test emails). 9-10 are then asked for a review
+  (the visit location's review link, else the clinic's); 0-6 are emailed to the clinic once
+  (`alerted_at`: reply-to, else the brand email; the test address in test mode). No script on the
+  page (CSP default-src 'none'). Dashboard `feedback` = `nps()` (src/nps.js: % 9-10 less % 0-6) over
+  real answers in the period, plus how many were asked; action `feedback` lists answers (bands
+  promoters/passives/detractors/comments). Admin: a Feedback page (`#/feedback`, also in Flow Forms'
+  Messenger menu), a Patient feedback card on the Overview, "Feedback 0–10" in the block list,
+  birthday on Messages under "Keeping in touch".
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page

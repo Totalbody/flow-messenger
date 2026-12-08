@@ -163,8 +163,48 @@ export function decidePaid(inv, rules, ctx) {
   return out;
 }
 
+// Birthdays. Cliniko can only find patients by an exact date of birth, so a day's
+// birthdays are one lookup per birth year. 29 February birthdays are wished on
+// 28 February when there's no 29th.
+export const BIRTH_YEARS = 105;
+const leap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+export function birthdayDates(day) {
+  const y0 = Number(day.slice(0, 4)), md = day.slice(5);
+  const out = [];
+  for (let y = y0 - 1; y >= y0 - BIRTH_YEARS; y--) {
+    out.push(`${y}-${md}`);
+    if (md === "02-28" && !leap(y0) && leap(y)) out.push(`${y}-02-29`);
+  }
+  return out.filter((d) => md !== "02-29" || leap(Number(d.slice(0, 4))));
+}
+export function isBirthday(dob, day) {
+  const m = /^(\d{4})-(\d{2}-\d{2})$/.exec(String(dob || ""));
+  if (!m || m[1] >= day.slice(0, 4)) return false;
+  return m[2] === day.slice(5) || (m[2] === "02-29" && day.slice(5) === "02-28" && !leap(Number(day.slice(0, 4))));
+}
+
+// A patient whose birthday is `day` (clinic-local). p: { id, dob, archived, email,
+// acceptsMarketing, lastVisit (ISO | null) }. One wish a year per message (ref "b<id>@<year>").
+export function decideBirthday(p, day, rules, ctx) {
+  const { now, tz, quiet } = ctx;
+  const out = { picks: [], needsFirstVisit: false };
+  if (!p.id || p.archived || !isBirthday(p.dob, day) || day < localDay(now, tz)) return out;
+  for (const r of rules) {
+    if (r.trigger !== "birthday") continue;
+    if (r.options.consentOnly && p.acceptsMarketing !== true) continue;
+    const months = r.who.seenMonths;
+    if (months && !(p.lastVisit && new Date(p.lastVisit) >= new Date(now.getTime() - months * 30.44 * 24 * H))) continue;
+    let at = atLocal(day, r.timing.hour, 0, tz);
+    if (at < now) at = now;
+    const send = outOfQuietHours(at, tz, quiet);
+    if (localDay(send, tz) !== day) continue; // too late in the day: a birthday wish is never a day late
+    out.picks.push({ rule: r, ref: `b${p.id}@${day.slice(0, 4)}`, sendAt: send, dueAt: at });
+  }
+  return out;
+}
+
 // The appointment start a queued ref was about ("<id>@<ISO>"), or null.
-export const startOfRef = (ref) => { const i = String(ref).indexOf("@"); return i > 0 && !String(ref).startsWith("p") ? String(ref).slice(i + 1) : null; };
+export const startOfRef = (ref) => { const i = String(ref).indexOf("@"); return i > 0 && !/^[pb]/.test(String(ref)) ? String(ref).slice(i + 1) : null; };
 
 // "1 day before at 10am · New patients · 2 appointment types"
 export function describe(rule, names = {}) {
@@ -179,6 +219,7 @@ export function describe(rule, names = {}) {
     dna: () => `After a missed visit, ${mins(t.delayMins)}`,
     lapsed: () => `${t.weeks} week${t.weeks === 1 ? "" : "s"} after their last visit, at ${hr(t.hour)}`,
     paid: () => `When an invoice is paid, ${mins(t.delayMins)}`,
+    birthday: () => `On their birthday, at ${hr(t.hour)}`,
   }[rule.trigger]();
   const who = [];
   if (rule.who.patients === "new") who.push("New patients");
@@ -195,6 +236,11 @@ export function describe(rule, names = {}) {
     const ps = rule.who.skipPayers || [];
     if (ps.length) who.push(`Not billed to ${ps.slice(0, 2).join(", ")}${ps.length > 2 ? ` and ${ps.length - 2} more` : ""}`);
   }
+  if (rule.trigger === "birthday") {
+    who.push(rule.who.seenMonths ? `Seen in the past ${rule.who.seenMonths} months` : "Anyone on file");
+    if (rule.options.consentOnly) who.push("Said yes to marketing emails");
+  }
+  if (rule.options.askEveryMonths) who.push(`At most once every ${rule.options.askEveryMonths} month${rule.options.askEveryMonths === 1 ? "" : "s"}`);
   const rs = rule.who.reasons || [];
   if (rs.length) who.push(rs.length <= 2 ? `Reason: ${rs.map((x) => (REASONS[x] || x).toLowerCase()).join(", ")}` : `${rs.length} cancellation reasons`);
   if (rule.who.practitioners.length) who.push(`${rule.who.practitioners.length} practitioner${rule.who.practitioners.length === 1 ? "" : "s"}`);

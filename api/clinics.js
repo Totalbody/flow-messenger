@@ -13,6 +13,7 @@ import { FONTS } from "../src/fonts.js";
 import { describe } from "../src/triggers.js";
 import { checkClinic, sendDue, sendTest, receiptFile } from "../src/engine.js";
 import { appUrl } from "../src/track.js";
+import { nps } from "../src/nps.js";
 import { localDay, addDays, atLocal, friendly } from "../src/time.js";
 import { bearer, secretMatches, readBody } from "../src/auth.js";
 import { looksLikeFlowPass, readFlowPass, keyPrint, flowOrigin } from "../src/flow-link.js";
@@ -28,7 +29,7 @@ const pub = (c) => ({ id: c.id, name: c.name, timezone: c.timezone, shard: c.sha
 // Made-up details for previews, timed so {day} reads naturally for each kind of message.
 function sample(rule, clinic, s, now = new Date()) {
   const tz = clinic.timezone, today = localDay(now, tz);
-  const offset = { booked: 6, before: rule.timing?.mode === "hours" ? 0 : rule.timing?.days || 1, after: 0, cancelled: 3, dna: 0, lapsed: -7 * (rule.timing?.weeks || 8), paid: 0 }[rule.trigger] ?? 1;
+  const offset = { booked: 6, before: rule.timing?.mode === "hours" ? 0 : rule.timing?.days || 1, after: 0, cancelled: 3, dna: 0, lapsed: -7 * (rule.timing?.weeks || 8), paid: 0, birthday: -60 }[rule.trigger] ?? 1;
   let start = atLocal(addDays(today, offset), 9, 30, tz);
   if (rule.trigger === "before" && rule.timing?.mode === "hours") start = new Date(now.getTime() + rule.timing.hours * 3600e3);
   // The first location the message is for (or that has notes), so its parking and phone show.
@@ -80,7 +81,29 @@ async function dashboard(clinic, days) {
       FROM queue WHERE clinic_id=$1 AND status='pending' ORDER BY send_at LIMIT 8`, [clinic.id]),
     db().query(`SELECT reason, count(*)::int n FROM queue WHERE ${win} AND status='skipped' GROUP BY reason ORDER BY n DESC LIMIT 6`, p),
   ]);
-  return { days, totals: tot.rows[0], byKind: byKind.rows, daily: daily.rows, upcoming: upcoming.rows, pending: upcoming.rows[0]?.total || 0, skippedReasons: reasons.rows };
+  return { days, totals: tot.rows[0], byKind: byKind.rows, daily: daily.rows, upcoming: upcoming.rows, pending: upcoming.rows[0]?.total || 0, skippedReasons: reasons.rows, feedback: await feedbackSummary(clinic, days) };
+}
+
+async function feedbackSummary(clinic, days) {
+  const [{ rows }, sent] = await Promise.all([
+    db().query("SELECT score FROM feedback WHERE clinic_id=$1 AND NOT test AND created_at >= now() - make_interval(days => $2::int)", [clinic.id, days]),
+    db().query(`SELECT count(*)::int n FROM queue WHERE clinic_id=$1 AND status='sent' AND NOT test AND ref NOT LIKE 'test@%' AND sent_at >= now() - make_interval(days => $2::int)
+      AND kind = ANY($3)`, [clinic.id, days, settingsOf(clinic).messages.filter((m) => m.content.blocks.some((b) => b.t === "score")).map((m) => m.id)]),
+  ]);
+  return { ...nps(rows.map((r) => r.score)), asked: sent.rows[0].n };
+}
+// Every answer, newest first: score, comment, who and which visit (from the email's own row).
+async function feedbackList(clinic, f) {
+  const where = ["f.clinic_id=$1"], p = [clinic.id];
+  if (f.tests !== "1") where.push("NOT f.test");
+  const band = { promoters: "f.score >= 9", passives: "f.score BETWEEN 7 AND 8", detractors: "f.score <= 6", comments: "f.comment IS NOT NULL" }[f.band];
+  if (band) where.push(band);
+  const offset = Math.max(0, Math.min(5000, Number(f.offset) || 0));
+  const { rows } = await db().query(
+    `SELECT f.queue_id id, f.score, f.comment, f.test, f.created_at, f.updated_at, q.kind, q.to_email, q.data->>'firstName' first_name, q.data->>'lastName' last_name,
+       q.data->>'when' "when", q.data->>'practitioner' practitioner, q.data->>'appointmentType' appointment_type
+     FROM feedback f JOIN queue q ON q.id=f.queue_id WHERE ${where.join(" AND ")} ORDER BY f.created_at DESC LIMIT 51 OFFSET ${offset}`, p);
+  return { rows: rows.slice(0, 50), more: rows.length > 50 };
 }
 
 async function activity(clinic, f) {
@@ -302,6 +325,7 @@ export default async function handler(req, res) {
       if (!clinic) return res.status(404).json({ error: "No such clinic." });
       if (action === "dashboard") return res.json(await dashboard(clinic, [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30));
       if (action === "activity") return res.json(await activity(clinic, req.query));
+      if (action === "feedback") return res.json(await feedbackList(clinic, req.query));
       if (action === "lists") {
         try { return res.json(await lists(clinic)); } catch (e) { return res.json({ types: [], categories: [], practitioners: [], locations: [], concessions: [], customFields: [], error: `Couldn't read Cliniko: ${e.message}` }); }
       }

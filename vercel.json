@@ -6,6 +6,7 @@
     "api/t.js": { "maxDuration": 10 },
     "api/img.js": { "maxDuration": 10 },
     "api/unsubscribe.js": { "maxDuration": 10 },
+    "api/feedback.js": { "maxDuration": 10 },
     "api/resend.js": { "maxDuration": 10 }
   },
   "crons": [{ "path": "/api/cron", "schedule": "*/5 * * * *" }],

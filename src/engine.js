@@ -5,7 +5,7 @@
 import { db, ensureSchema } from "./db.js";
 import { open } from "./seal.js";
 import { client, linkId } from "./cliniko.js";
-import { decideAppointment, decideCancelled, decideDna, decideLapsed, decidePaid } from "./triggers.js";
+import { decideAppointment, decideCancelled, decideDna, decideLapsed, decidePaid, decideBirthday, birthdayDates } from "./triggers.js";
 import { receiptFrom, refreshReceipt, currencyFor } from "./receipt.js";
 import { settingsOf, normaliseSettings, bookingUrlFor, locationFor } from "./settings.js";
 import { localDay, addDays, atLocal, friendly } from "./time.js";
@@ -23,6 +23,7 @@ const count = (j) => j?.total_entries ?? (j?.[APPTS] || []).length;
 const VISIT_TRIGGERS = ["booked", "before", "after"];
 const INVOICE_DAYS = 30;            // receipts are for invoices issued in the last month (a patient merge restamps old ones)
 const PAID_GRACE_MS = 48 * H;       // a payment typed in later than it was taken is still caught; the queue key stops repeats
+const BIRTHDAY_DATES_PER_RUN = 20; // a day's birthdays are ~105 lookups (one per birth year), spread over a few runs
 const INVOICES = (conds) => `/invoices?${conds.map((c) => `q[]=${encodeURIComponent(c)}`).join("&")}&per_page=100`;
 
 export async function runAll({ budgetMs = 240_000 } = {}) {
@@ -126,10 +127,14 @@ export async function checkClinic(clinic, now = new Date()) {
   const paidFrom = new Date(fromD - (clinic.checked_at ? PAID_GRACE_MS : 0));
   const paid = invoices.length ? await queuePaid({ clinic, s, api, look, rules: paidRules, invoices, ctx, paidFrom }) : 0;
 
+  // Birthdays: today's, a slice of birth years each run until the day is done.
+  const birthdayRules = rules.filter((r) => r.trigger === "birthday");
+  const birthdays = birthdayRules.length ? await queueBirthdays({ clinic, s, api, rules: birthdayRules, ctx, today }) : 0;
+
   // Newest information wins: the daily list, then what changed, then cancellations.
   const byId = new Map();
   for (const raw of [...dayRows, ...changed, ...deleted, ...cancelled]) byId.set(String(raw.id), raw);
-  if (!byId.size) { await markChecked(clinic, now, daily, today); return { changed: changed.length, cancelled: cancelled.length, daily: daily ? 0 : null, queued: paid, ...(paidRules.length ? { invoices: invoices.length } : {}) }; }
+  if (!byId.size) { await markChecked(clinic, now, daily, today); return { changed: changed.length, cancelled: cancelled.length, daily: daily ? 0 : null, queued: paid + birthdays, ...(paidRules.length ? { invoices: invoices.length } : {}) }; }
 
   // What start times we already wrote to each appointment's patient about.
   const { rows: prevRows } = await db().query(
@@ -138,7 +143,7 @@ export async function checkClinic(clinic, now = new Date()) {
     [clinic.id, [...byId.keys()], VISIT_TRIGGERS]);
   const prev = new Map(prevRows.map((r) => [r.appointment_id, r.starts.filter(Boolean).map((x) => new Date(x).toISOString())]));
 
-  let queued = paid, considered = 0;
+  let queued = paid + birthdays, considered = 0;
   const byWord = rules.some((r) => r.who.skipWords?.length);
 
   for (const [id, raw] of byId) {
@@ -253,6 +258,53 @@ async function queuePaid({ clinic, s, api, look, rules, invoices, ctx, paidFrom 
   return queued;
 }
 
+// Patients whose birthday is today (clinic-local). Cliniko finds patients only by an
+// exact date of birth, so each run asks about the next few birth years and remembers
+// where it got to in clinics.birthday_scan. A patient is queued only when a message
+// wants them (seen lately, consent if asked); nobody else is written down anywhere.
+async function queueBirthdays({ clinic, s, api, rules, ctx, today }) {
+  const scan = clinic.birthday_scan?.day === today ? clinic.birthday_scan : { day: today, done: 0 };
+  const dates = birthdayDates(today);
+  if (scan.done >= dates.length) return 0;
+  const chunk = dates.slice(scan.done, scan.done + BIRTHDAY_DATES_PER_RUN);
+  const found = [];
+  for (let i = 0; i < chunk.length; i += 5) {
+    const part = await Promise.all(chunk.slice(i, i + 5).map((d) => api.all(`/patients?q[]=${encodeURIComponent(`date_of_birth:=${d}`)}&per_page=100`, "patients", 3)));
+    found.push(...part.flat());
+  }
+  const year = today.slice(0, 4);
+  const longest = Math.max(0, ...rules.map((r) => r.who.seenMonths || 0));
+  let queued = 0;
+  for (const pt of found) {
+    const id = String(pt.id), ref = `b${id}@${year}`;
+    const email = String(pt.email || "").trim().toLowerCase();
+    if (!email || pt.archived_at || pt.deleted_at) continue;
+    const { rows: had } = await db().query("SELECT kind FROM queue WHERE clinic_id=$1 AND ref=$2", [clinic.id, ref]);
+    const todo = rules.filter((r) => !had.some((h) => h.kind === r.id));
+    if (!todo.length) continue;
+    // Their latest visit that happened (not cancelled, not missed), for "seen lately" and their booking link.
+    let last = null;
+    const from = new Date(ctx.now.getTime() - (longest || 120) * 30.44 * 24 * H).toISOString();
+    const visits = await api.get(`${q([`patient_id:=${id}`, `starts_at:>=${from}`, `starts_at:<${ctx.now.toISOString()}`], 10)}&sort=starts_at&order=desc`).catch(() => null);
+    for (const v of visits?.[APPTS] || []) if (!v.cancelled_at && !v.deleted_at && !v.did_not_arrive && (!last || v.starts_at > last.starts_at)) last = v;
+    const { picks } = decideBirthday({ id, dob: pt.date_of_birth, archived: false, acceptsMarketing: pt.accepted_email_marketing, lastVisit: last?.starts_at || null }, today, todo, ctx);
+    const data = {
+      clinic: s.brand.displayName || clinic.name, tz: ctx.tz, birthday: today,
+      firstName: pt.preferred_first_name || pt.first_name || "there", lastName: pt.last_name || "", patientId: id,
+      practitionerId: last ? linkId(last, "practitioner") : null, businessId: last ? linkId(last, "business") : null,
+    };
+    for (const p of picks) {
+      const r = await db().query(
+        `INSERT INTO queue (clinic_id, kind, trigger, ref, patient_id, send_at, to_email, data, status)
+         VALUES ($1,$2,'birthday',$3,$4,$5,$6,$7,'pending') ON CONFLICT (clinic_id, kind, ref) DO NOTHING`,
+        [clinic.id, p.rule.id, ref, id, p.sendAt, email, { ...data, dueAt: p.dueAt.toISOString() }]);
+      queued += r.rowCount;
+    }
+  }
+  await db().query("UPDATE clinics SET birthday_scan=$2 WHERE id=$1", [clinic.id, { day: today, done: scan.done + chunk.length }]);
+  return queued;
+}
+
 async function markChecked(clinic, now, daily, today) {
   await db().query("UPDATE clinics SET checked_at=$2, daily_on = CASE WHEN $3 THEN $4 ELSE daily_on END WHERE id=$1", [clinic.id, now, daily, today]);
 }
@@ -274,6 +326,24 @@ async function checkBeforeSend(row, rule, api, now) {
     const receipt = refreshReceipt(d.receipt, inv, await api.all(`/invoices/${d.invoiceId}/invoice_items?per_page=100`, "invoice_items", 3));
     if (!receipt) return { skip: "the invoice has no items" };
     return { data: { ...d, receipt } };
+  }
+  if (t === "birthday") {
+    // Only on the day itself, and only if they're still a patient on file.
+    if (d.birthday && localDay(now, d.tz || "Pacific/Auckland") !== d.birthday) return { skip: "the birthday has passed" };
+    if (d.patientId) {
+      let p;
+      try { p = await api.get(`/patients/${d.patientId}`); }
+      catch (e) { if (/Cliniko 404/.test(e.message)) return { skip: "patient no longer in Cliniko" }; throw e; }
+      if (p.archived_at || p.deleted_at) return { skip: "patient archived" };
+      if (rule.options.consentOnly && p.accepted_email_marketing !== true) return { skip: "hasn't said yes to marketing emails" };
+    }
+    return { data };
+  }
+  if (rule.options.askEveryMonths && row.patient_id) {
+    const { rows: [had] } = await db().query(
+      `SELECT 1 FROM queue WHERE clinic_id=$1 AND kind=$2 AND patient_id=$3 AND status='sent' AND id<>$4 AND ref NOT LIKE 'test@%'
+         AND sent_at > now() - make_interval(months => $5::int) LIMIT 1`, [row.clinic_id, row.kind, row.patient_id, row.id, rule.options.askEveryMonths]);
+    if (had) return { skip: `already sent in the past ${rule.options.askEveryMonths} month${rule.options.askEveryMonths === 1 ? "" : "s"}` };
   }
   if (VISIT_TRIGGERS.includes(t) && row.appointment_id) {
     const start = d.startsAt ? new Date(d.startsAt) : null;

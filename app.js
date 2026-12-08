@@ -25,6 +25,7 @@ const S = {
   lists: null, assets: null, dash: null, days: Number(keep.get(localStorage, "fm_days")) || 30,
   edit: null, brand: null, set: null, ui: {}, dirty: false, route: "",
   act: { status: "", kind: "", q: "", rows: [], more: false },
+  fb: { band: "", rows: [], more: false },
 };
 const clinic = () => S.clinics.find((c) => String(c.id) === String(S.cid)) || null;
 const tz = () => clinic()?.timezone || "Pacific/Auckland";
@@ -59,8 +60,11 @@ const I = {
   lapsed: P('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
   paid: P('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'),
   receipt: P('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'),
+  birthday: P('<path d="M4 21V12h16v9M2 21h20M4 16c2 1.5 4 1.5 6 0s4-1.5 6 0 2 1 4 0M12 12V8M12 5.5c.8-.7.8-1.8 0-2.5-.8.7-.8 1.8 0 2.5z"/>'),
+  score: P('<rect x="2" y="8" width="5" height="8" rx="1"/><rect x="9.5" y="8" width="5" height="8" rx="1"/><rect x="17" y="8" width="5" height="8" rx="1"/>'),
+  feedback: P('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>'),
 };
-const TCOL = { booked: ["#E6F0EA", "#2E6450"], before: ["#E5EEF8", "#2F5E8C"], after: ["#FCF4D7", "#7A5600"], cancelled: ["#FBE6EC", "#B81E4E"], dna: ["#FDECDD", "#A64B08"], lapsed: ["#F1ECF8", "#5B3F86"], paid: ["#DFF3F1", "#13706A"] };
+const TCOL = { booked: ["#E6F0EA", "#2E6450"], before: ["#E5EEF8", "#2F5E8C"], after: ["#FCF4D7", "#7A5600"], cancelled: ["#FBE6EC", "#B81E4E"], dna: ["#FDECDD", "#A64B08"], lapsed: ["#F1ECF8", "#5B3F86"], paid: ["#DFF3F1", "#13706A"], birthday: ["#FDE8F3", "#A2306E"] };
 const triIcon = (t) => `<span class="ic" style="background:${TCOL[t]?.[0]};color:${TCOL[t]?.[1]}">${I[t] || I.messages}</span>`;
 
 /* ---------- api ---------- */
@@ -160,7 +164,7 @@ async function boot() {
 // Marketing (drafts and audience groups) is switched off for now (owner, 8 Dec): the page is out
 // of the menu and its address goes to the Overview. The code stays for when it comes back.
 const MARKETING = false;
-const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["marketing", "Marketing"], ["branding", "Branding"], ["activity", "Activity"], ["settings", "Settings"]].filter(([k]) => MARKETING || k !== "marketing");
+const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["marketing", "Marketing"], ["branding", "Branding"], ["activity", "Activity"], ["feedback", "Feedback"], ["settings", "Settings"]].filter(([k]) => MARKETING || k !== "marketing");
 function shell() {
   // Framed: Flow Forms' own menu has Messages, Activity and the rest, so there is no menu here.
   if (EMBED) { $("#root").innerHTML = `<div class="shell"><main class="main" id="page"></main></div>`; return; }
@@ -196,7 +200,7 @@ function route() {
   setNav(page);
   // Flow Forms lights up its menu for the page shown here (a link in a banner can change it).
   if (EMBED) window.parent.postMessage({ flowMessenger: "page", page }, "*");
-  const run = { overview, messages: sub ? () => editor(sub) : messages, marketing: sub ? () => editor(sub, true) : marketing, branding, activity, settings, add: addClinic }[page] || overview;
+  const run = { overview, messages: sub ? () => editor(sub) : messages, marketing: sub ? () => editor(sub, true) : marketing, branding, activity, feedback, settings, add: addClinic }[page] || overview;
   window.scrollTo(0, 0);
   run();
 }
@@ -288,9 +292,24 @@ async function overview() {
           <td class="num">${r.skipped}</td><td class="hide-sm muted">${r.last_sent ? esc(when(r.last_sent)) : "—"}</td></tr>`).join("")}</tbody></table></div>`
         : `<p class="empty">No emails yet in this period. Messages send by themselves as patients book — or open a message and send yourself a test.</p>`}
     </div>
+    ${feedbackCard(d.feedback, s)}
     ${d.skippedReasons.length ? `<div class="card"><h2>Why some weren't sent</h2><div class="list">${d.skippedReasons.map((r) => `<div class="li"><div class="t">${esc(r.reason || "No reason recorded")}</div><span class="pill skipped">${r.n}</span></div>`).join("")}</div>
       <p class="hint" style="margin-top:10px">This is Flow Messenger doing its job: a visit that was cancelled or moved, or a patient who has already rebooked, doesn't get the email.</p></div>` : ""}
     ${t.bounced || t.unsubscribed || t.complained ? `<div class="card"><h2>Addresses that stopped</h2><p class="muted">${plural(t.bounced, "email")} bounced, ${plural(t.unsubscribed, "patient")} unsubscribed${t.complained ? `, ${t.complained} marked as spam` : ""}. They're on the list in <a href="#/settings">Settings</a>.</p></div>` : ""}`;
+}
+// Patient feedback in one card: the score, how many answered, and how they split.
+function npsBlock(f) {
+  if (!f || !f.responses) return `<p class="empty">${f?.asked ? `Asked ${plural(f.asked, "patient")}: no answers yet in this period.` : "No answers yet in this period."}</p>`;
+  const w = (n) => (100 * n) / f.responses;
+  return `<div class="nps"><div class="nps-n"><b>${f.score > 0 ? "+" : ""}${f.score}</b><span>Net Promoter Score</span></div>
+    <div class="nps-r"><div class="nps-bar"><i class="p" style="width:${w(f.promoters)}%"></i><i class="m" style="width:${w(f.passives)}%"></i><i class="d" style="width:${w(f.detractors)}%"></i></div>
+      <div class="nps-leg"><span><b class="p"></b>${f.promoters} gave 9–10</span><span><b class="m"></b>${f.passives} gave 7–8</span><span><b class="d"></b>${f.detractors} gave 0–6</span></div>
+      <p class="hint">${plural(f.responses, "answer")}${f.asked ? ` from ${plural(f.asked, "email")}` : ""} · average ${f.average} out of 10. The score is the % who gave 9 or 10 less the % who gave 0 to 6, from −100 to +100.</p></div></div>`;
+}
+function feedbackCard(f, s) {
+  const msg = s.messages.find((m) => m.content.blocks.some((b) => b.t === "score"));
+  if (!f?.responses && !f?.asked && !msg?.on) return "";
+  return `<div class="card"><div class="ch"><h2>Patient feedback</h2><a class="small" href="#/feedback">See every answer</a></div>${npsBlock(f)}</div>`;
 }
 function chart(daily) {
   const map = new Map(daily.map((r) => [r.d, r]));
@@ -309,7 +328,7 @@ function chart(daily) {
 }
 
 /* ---------- messages list ---------- */
-const GROUPS = [["Around appointments", ["booked", "before", "after"]], ["When plans change", ["cancelled", "dna"]], ["Bringing patients back", ["lapsed"]], ["Payments", ["paid"]]];
+const GROUPS = [["Around appointments", ["booked", "before", "after"]], ["When plans change", ["cancelled", "dna"]], ["Keeping in touch", ["lapsed", "birthday"]], ["Payments", ["paid"]]];
 async function messages() {
   const c = clinic(), list = c.settings.messages.filter((message) => message.trigger !== "campaign");
   const menu = `<div class="menu"><button data-act="newmenu">${I.plus}New message</button><div class="pop" hidden id="newpop">
@@ -401,7 +420,7 @@ async function doImport() {
 }
 
 /* ---------- message editor ---------- */
-const DEF_TIMING = { booked: { delayMins: 0 }, before: { mode: "day", days: 1, hour: 10 }, after: { mode: "hours", hours: 3 }, cancelled: { delayMins: 60 }, dna: { delayMins: 120 }, lapsed: { weeks: 8, hour: 10 }, paid: { delayMins: 0 } };
+const DEF_TIMING = { booked: { delayMins: 0 }, before: { mode: "day", days: 1, hour: 10 }, after: { mode: "hours", hours: 3 }, cancelled: { delayMins: 60 }, dna: { delayMins: 120 }, lapsed: { weeks: 8, hour: 10 }, paid: { delayMins: 0 }, birthday: { hour: 9 } };
 async function editor(id, campaign = false) {
   id = decodeURIComponent(id);
   const c = clinic();
@@ -444,7 +463,7 @@ function drawEditor() {
           <label class="f"><span>Preview text <em>shows after the subject in most inboxes</em></span><input id="e-pre" data-o="edit" data-k="content.preheader" value="${esc(r.content.preheader)}" maxlength="200"></label>
           ${tagRow()}</div></div>
         <div class="sec"><h3>Email content</h3><div class="blocks">${r.content.blocks.map(blockCard).join("") || `<p class="muted">No content yet — add a heading and some text below.</p>`}</div>
-          <div class="addblk">${[["heading", "Heading"], ["text", "Text"], ["button", "Button"], ["image", "Picture"], ["video", "Video"], ...(!campaign ? [["details", "Appointment details"]] : []), ...(r.trigger === "paid" ? [["receipt", "Receipt"]] : []), ["divider", "Line"], ["spacer", "Space"]].map(([t, l]) => `<button data-act="addblock" data-type="${t}">${I[t]}${l}</button>`).join("")}</div></div>
+          <div class="addblk">${[["heading", "Heading"], ["text", "Text"], ["button", "Button"], ["image", "Picture"], ["video", "Video"], ...(!campaign ? [["details", "Appointment details"]] : []), ...(r.trigger === "paid" ? [["receipt", "Receipt"]] : []), ["score", "Feedback 0–10"], ["divider", "Line"], ["spacer", "Space"]].map(([t, l]) => `<button data-act="addblock" data-type="${t}">${I[t]}${l}</button>`).join("")}</div></div>
       </div>
       <div class="savebar"><button data-act="save">${I.check}Save</button><button class="ghost" data-act="testsend">${I.send}Send me a test</button>
         ${builtin ? `<button class="quiet" data-act="restore">Restore the original wording</button>` : r.isNew ? "" : `<button class="danger" data-act="delete">${I.trash}Delete</button>`}
@@ -485,6 +504,8 @@ function whenFields(r) {
     <p class="hint">One receipt per invoice, once it's fully paid — a part-payment waits for the rest. Just before it goes, Flow Messenger checks the invoice with Cliniko again, so a deleted or reopened invoice gets no receipt.</p>`;
   if (r.trigger === "lapsed") rest = `<div class="inline">Send it <select data-o="edit" data-k="timing.weeks" data-t="int">${[2, 3, 4, 6, 8, 10, 12, 16, 20, 26, 39, 52].map((w) => opt(w, plural(w, "week"), t.weeks)).join("")}</select> after their last visit, at ${hourSel("timing.hour", t.hour)}</div>
     <p class="hint">Only if they haven't been back or booked again since. Patients who unsubscribe from marketing won't get it.</p>`;
+  if (r.trigger === "birthday") rest = `<div class="inline">Send it on their birthday at ${hourSel("timing.hour", t.hour)}</div>
+    <p class="hint">From the date of birth on their Cliniko file, once a year. A birthday on 29 February is wished on the 28th when there's no 29th.</p>`;
   const q = clinic().settings.quiet;
   return `<div class="stack">${trig}${rest}<p class="hint">Nothing sends between ${hr(q.from)} and ${hr(q.to)} — it waits for the morning (change this in Settings).${r.trigger === "before" ? " A reminder that would otherwise miss the visit goes straight away." : ""}</p></div>`;
 }
@@ -546,6 +567,11 @@ function campaignAudienceFields(rule) {
 }
 function whoFields(r) {
   const L = S.lists || {}, w = r.who;
+  if (r.trigger === "birthday") return `<div class="stack">
+    <label class="f"><span>Patients seen in</span><select data-o="edit" data-k="who.seenMonths" data-t="int" data-rr="1">${[[6, "The past 6 months"], [12, "The past year"], [24, "The past 2 years"], [36, "The past 3 years"], [60, "The past 5 years"], [0, "Anyone on file"]].map(([v, l]) => opt(v, l, w.seenMonths)).join("")}</select>
+      <span class="hint">Only patients who came to a visit in that time and have an email address. Archived patients are left out.</span></label>
+    <label class="check"><input type="checkbox" data-o="edit" data-k="options.consentOnly"${r.options.consentOnly ? " checked" : ""}><span>Only patients who said yes to marketing emails in Cliniko<small>Leave it off to wish every current patient. Anyone who unsubscribes from marketing emails never gets it either way.</small></span></label>
+    <div class="sumline" id="e-sum">${esc(r.summary || "")}</div></div>`;
   const multiLoc = (L.locations || []).length > 1 || w.locations.length;
   return `<div class="stack">
     ${r.trigger === "paid" ? `<div class="f"><span>Billed to</span>${seg("who.billedTo", [["patient", "The patient"], ["any", "Anyone"]], w.billedTo || "patient", "edit", true)}
@@ -570,16 +596,20 @@ function optionFields(r) {
   if (r.trigger === "booked" && r.who.patients !== "new") rows.push(["skipIfWelcomed", "Skip it when the patient gets a welcome email", "So a new patient isn't sent a welcome and a confirmation for the same booking."]);
   if (["cancelled", "dna", "lapsed"].includes(r.trigger)) rows.push(["skipIfRebooked", "Don't send if they've already booked again", "Checked with Cliniko just before it goes."]);
   if (r.trigger === "paid") rows.push(["pdf", "Attach a PDF copy", "A one-page receipt in your colours with your logo, for patients to keep or send to their insurer."]);
-  else rows.push(["marketing", "This is a marketing email", "Patients can stop marketing emails without stopping their appointment emails. Use it for news, offers and come-back emails."]);
+  else if (r.trigger !== "birthday") rows.push(["marketing", "This is a marketing email", "Patients can stop marketing emails without stopping their appointment emails. Use it for news, offers and come-back emails."]);
+  if (r.content.blocks.some((b) => b.t === "score")) rows.push(["alertLow", "Email us when a patient scores 6 or less", "Goes to the reply-to address in Settings (or your test address in test mode), with their comment if they leave one."]);
+  if (r.trigger === "birthday") rows.push(["marketing", "This is a marketing email", "On by default for birthdays, so patients who stop marketing emails don't get it."]);
+  const every = ["after", "lapsed"].includes(r.trigger) ? `<label class="f"><span>Send it to the same patient</span><select data-o="edit" data-k="options.askEveryMonths" data-t="int" data-rr="1">${[[0, "After every visit"], [1, "At most once a month"], [3, "At most once every 3 months"], [6, "At most once every 6 months"], [12, "At most once a year"]].map(([v, l]) => opt(v, l, o.askEveryMonths || 0)).join("")}</select>
+    <span class="hint">${r.content.blocks.some((b) => b.t === "score") ? "So regular patients aren't asked how we did after every visit." : "Checked just before it goes."}</span></label>` : "";
   const sample = r.trigger === "paid" ? `<div class="inline"><button class="ghost" data-act="samplepdf">${I.download}Download a sample PDF</button><span class="hint">Made-up details, your branding. The tax number comes from each location in Cliniko, or Branding if it has none.</span></div>` : "";
-  return `<div class="sec"><h3>Options</h3><div class="stack">${rows.map(([k, l, h]) => `<label class="check"><input type="checkbox" data-o="edit" data-k="options.${k}"${o[k] ? " checked" : ""}><span>${l}<small>${h}</small></span></label>`).join("")}${sample}</div></div>`;
+  return `<div class="sec"><h3>Options</h3><div class="stack">${every}${rows.map(([k, l, h]) => `<label class="check"><input type="checkbox" data-o="edit" data-k="options.${k}"${o[k] ? " checked" : ""}><span>${l}<small>${h}</small></span></label>`).join("")}${sample}</div></div>`;
 }
 function tagRow(target) {
   const rt = S.meta.receiptTags || [], paid = S.edit?.trigger === "paid";
   const campaignTags = ["first_name", "last_name", "clinic", "clinic_booking_url", "review_url", "website", "phone"];
   return `<div><span class="hint">Insert a detail — click one to add it where your cursor is:</span><div class="tagrow" style="margin-top:6px">${Object.entries(S.meta.tags).filter(([k]) => S.edit?.trigger === "campaign" ? campaignTags.includes(k) : paid || !rt.includes(k)).map(([k, v]) => `<button data-act="tag" data-tag="${k}" title="${esc(v)}">{${k}}</button>`).join("")}</div></div>`;
 }
-const LABEL = { heading: "Heading", text: "Text", button: "Button", image: "Picture", video: "Video", details: "Appointment details", receipt: "Receipt", divider: "Line", spacer: "Space" };
+const LABEL = { heading: "Heading", text: "Text", button: "Button", image: "Picture", video: "Video", details: "Appointment details", receipt: "Receipt", score: "Feedback 0–10", divider: "Line", spacer: "Space" };
 function alignSeg(i, cur, opts = [["left", "Left"], ["center", "Centre"]]) { return seg(`content.blocks.${i}.align`, opts, cur, "edit", true); }
 function blockCard(b, i, all) {
   const k = (f) => `content.blocks.${i}.${f}`;
@@ -607,6 +637,10 @@ function blockCard(b, i, all) {
     <label class="check"><input type="checkbox" data-o="edit" data-k="${k("type")}"${b.type ? " checked" : ""}>Show the appointment type too</label>`;
   }
   if (b.t === "receipt") body = `<p class="muted small">${S.edit.trigger === "paid" ? "The invoice number and the day it was paid, each item and its price, the tax and the total, who it was for and your tax number — filled in from Cliniko for each payment." : "Only shows in a message sent when an invoice is paid."}</p>`;
+  if (b.t === "score") body = `<label class="f"><span>Question</span><input id="b${i}-q" data-o="edit" data-k="${k("question")}" value="${esc(b.question)}" maxlength="200"></label>
+    <div class="grid2"><label class="f"><span>Under the 0</span><input id="b${i}-low" data-o="edit" data-k="${k("low")}" value="${esc(b.low)}" maxlength="40"></label>
+    <label class="f"><span>Under the 10</span><input id="b${i}-high" data-o="edit" data-k="${k("high")}" value="${esc(b.high)}" maxlength="40"></label></div>
+    <span class="hint">Eleven buttons, 0 to 10. A tap opens a short page where the patient can add a comment and press Send. Patients who give 9 or 10 are then asked for a review (your review link). Every answer is on the Feedback page.</span>`;
   if (b.t === "divider") body = `<p class="muted small">A thin line across the email.</p>`;
   if (b.t === "spacer") body = `<label class="f"><span>Height <em>${b.size}px</em></span><input type="range" min="8" max="64" step="4" data-o="edit" data-k="${k("size")}" data-t="int" value="${b.size}"></label>`;
   return `<div class="blk"><div class="bh"><b>${I[b.t]}${LABEL[b.t]}</b>
@@ -761,6 +795,32 @@ async function loadActivity(more) {
       </tr>`;
     }).join("")}</tbody></table></div>
     ${S.act.more ? `<div style="text-align:center;margin-top:14px"><button class="ghost" data-act="actmore">Show more</button></div>` : ""}` : `<p class="empty">Nothing here yet.</p>`;
+}
+
+/* ---------- feedback ---------- */
+const FB_BANDS = [["", "All"], ["promoters", "9–10"], ["passives", "7–8"], ["detractors", "0–6"], ["comments", "With a comment"]];
+async function feedback() {
+  const c = clinic(), msg = c.settings.messages.find((m) => m.content.blocks.some((b) => b.t === "score"));
+  page(pageHead("Feedback", "What patients said when asked how their visit went.", seg("days", [[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "Year"]], S.days)) + banners()
+    + (msg && !msg.on ? `<div class="banner info">${I.alert}<div>The <b>${esc(msg.name)}</b> email is off, so no patient is being asked. <a href="#/messages/${encodeURIComponent(msg.id)}">Open it</a> to look it over and switch it on.</div></div>` : "")
+    + `<div class="card"><div id="fbsum"><p class="empty">Loading…</p></div></div>
+    <div class="card"><div class="filters"><div class="chips">${FB_BANDS.map(([v, l]) => `<button data-act="fbband" data-v="${v}" class="${S.fb.band === v ? "on" : ""}">${l}</button>`).join("")}</div></div><div id="fbbody"><p class="empty">Loading…</p></div></div>`);
+  api("dashboard", { params: { id: c.id, days: S.days } }).then((d) => { S.dash = d; if (S.route === "feedback" && $("#fbsum")) $("#fbsum").innerHTML = npsBlock(d.feedback); }).catch((e) => { if ($("#fbsum")) $("#fbsum").innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+  loadFeedback(false);
+}
+async function loadFeedback(more) {
+  try {
+    const d = await api("feedback", { params: { id: S.cid, band: S.fb.band, offset: more ? S.fb.rows.length : 0 } });
+    S.fb.rows = more ? [...S.fb.rows, ...d.rows] : d.rows; S.fb.more = d.more;
+  } catch (e) { if ($("#fbbody")) $("#fbbody").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (!$("#fbbody")) return;
+  const band = (n) => (n >= 9 ? "p" : n >= 7 ? "m" : "d");
+  $("#fbbody").innerHTML = S.fb.rows.length ? `<div class="fblist">${S.fb.rows.map((r) => `<div class="fb"><span class="fbs ${band(r.score)}">${r.score}</span>
+      <div class="t"><b>${esc([r.first_name, r.last_name].filter(Boolean).join(" ") || "Patient")}</b><div class="small muted">${esc([r.when && "Visit " + r.when, r.practitioner && "with " + r.practitioner, r.appointment_type].filter(Boolean).join(" · "))}</div>
+        ${r.comment ? `<p class="fbc">${esc(r.comment)}</p>` : ""}</div>
+      <div class="small muted fbd">${esc(when(r.updated_at || r.created_at))}${r.to_email ? `<div><a href="mailto:${esc(r.to_email)}">Reply</a></div>` : ""}</div></div>`).join("")}</div>
+    ${S.fb.more ? `<div style="text-align:center;margin-top:14px"><button class="ghost" data-act="fbmore">Show more</button></div>` : ""}`
+    : `<p class="empty">No answers here yet. Answers from test emails aren't counted.</p>`;
 }
 
 /* ---------- settings ---------- */
@@ -993,7 +1053,7 @@ const ACT = {
   signout(el, e) { e.preventDefault(); signOut(""); },
   set(el) {
     const o = el.dataset.o, k = el.dataset.k, raw = el.dataset.v;
-    if (o === "days") { S.days = Number(raw); keep.set(localStorage, "fm_days", S.days); overview(); return; }
+    if (o === "days") { S.days = Number(raw); keep.set(localStorage, "fm_days", S.days); (S.route === "feedback" ? feedback : overview)(); return; }
     if (o === "set" && k === "mode" && raw === "live" && S.set.mode !== "live" && !confirm("Live mode emails real patients from now on. Have you sent yourself a test of each message that's switched on?")) return;
     setPath(target(o), k, /^\d+$/.test(raw) && k.endsWith("hours") ? Number(raw) : raw);
     el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el));
@@ -1015,7 +1075,7 @@ const ACT = {
   },
   new(el) { S.ui.newTrigger = el.dataset.trigger; location.hash = "#/messages/new"; },
   addblock(el) {
-    const t = el.dataset.type, b = { heading: { t, text: "A heading", align: "left" }, text: { t, text: "", align: "left" }, button: { t, text: "Book online", url: "{booking_url}", align: "left" }, image: { t, src: "", alt: "", url: "", width: 100, align: "center" }, video: { t, url: "", text: "Watch the video" }, details: { t }, receipt: { t }, divider: { t }, spacer: { t, size: 20 } }[t];
+    const t = el.dataset.type, b = { heading: { t, text: "A heading", align: "left" }, text: { t, text: "", align: "left" }, button: { t, text: "Book online", url: "{booking_url}", align: "left" }, image: { t, src: "", alt: "", url: "", width: 100, align: "center" }, video: { t, url: "", text: "Watch the video" }, details: { t }, receipt: { t }, score: { t, question: "How likely are you to recommend {clinic} to a friend or family member?", low: "Not likely", high: "Very likely" }, divider: { t }, spacer: { t, size: 20 } }[t];
     S.edit.content.blocks.push(b); dirty(); drawEditor();
     const cards = $$(".blk"); cards[cards.length - 1]?.scrollIntoView({ block: "center", behavior: "smooth" });
     if (t === "image") { S.ui.pick = S.edit.content.blocks.length - 1; drawEditor(); }
@@ -1133,6 +1193,8 @@ const ACT = {
   status(el) { S.act.status = el.dataset.v; $$(".chips button").forEach((b) => b.classList.toggle("on", b === el)); loadActivity(false); },
   actmore() { loadActivity(true); },
   actrefresh() { loadActivity(false); },
+  fbband(el) { S.fb.band = el.dataset.v; $$(".chips button").forEach((b) => b.classList.toggle("on", b === el)); loadFeedback(false); },
+  fbmore() { loadFeedback(true); },
 };
 document.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-status]"); if (a) keep.set(sessionStorage, "fm_status", a.dataset.status);
