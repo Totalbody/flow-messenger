@@ -4,7 +4,7 @@
 import { cleanUrl } from "./messages.js";
 import { fontStack, fontLink } from "./fonts.js";
 import { localDay, addDays } from "./time.js";
-import { clickUrl, openUrl } from "./track.js";
+import { clickUrl, openUrl, scoreUrl } from "./track.js";
 import { money } from "./receipt.js";
 
 export function esc(s) {
@@ -170,6 +170,15 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
 </td></tr></table>`;
   };
   const button = (text, url, align) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr><td align="${align === "center" ? "center" : "left"}" style="padding:8px 0 ${space.gap}px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:16px 26px;font:600 16px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table></td></tr></table>`;
+  // Patient feedback: 0 to 10, each a signed link to our feedback page. Untracked
+  // (a preview) the numbers link nowhere.
+  const scoreLink = (n) => (track ? scoreUrl(app, opt.token, n) : "#");
+  const score = (b) => {
+    const cells = Array.from({ length: 11 }, (_, n) => `<td width="9%" align="center" style="padding:0 2px"><a href="${esc(scoreLink(n))}" style="display:block;padding:11px 0;border:1px solid ${shade(c, 0.6)};border-radius:${Math.min(br, 8)}px;background:${card};font:700 16px ${bf};color:${deep};text-decoration:none;text-align:center">${n}</a></td>`).join("");
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 ${space.gap}px"><tr><td style="font:700 17px/1.45 ${hf};color:${head};padding-bottom:12px">${inline(b.question, vals, link, c)}</td></tr>
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed"><tr>${cells}</tr></table></td></tr>
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding-top:8px;font:13px ${bf};color:${muted}">0 = ${esc(fillPlain(b.low, vals))}</td><td align="right" style="padding-top:8px;font:13px ${bf};color:${muted}">10 = ${esc(fillPlain(b.high, vals))}</td></tr></table></td></tr></table>`;
+  };
   const blocks = rule.content.blocks.map((b) => {
     const al = b.align === "center" ? "center" : "left";
     switch (b.t) {
@@ -199,6 +208,7 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
       }
       case "details": return details(b);
       case "receipt": return receipt();
+      case "score": return score(b);
       case "divider": return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="border-top:1px solid ${shade(ink, 0.82)};font-size:0;line-height:0">&nbsp;</td></tr></table>`;
       case "spacer": return `<div style="height:${b.size || 20}px;line-height:${b.size || 20}px;font-size:0">&nbsp;</div>`;
       default: return "";
@@ -208,7 +218,7 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
   const contact = [brand.showName !== false || !(logo || darkLogo) ? `<b style="color:${ink}">${name}</b>` : "", esc(brand.address), esc(vals.phone),
     brand.website ? `<a href="${esc(link(brand.website))}" style="color:${muted}">${esc(brand.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : ""].filter(Boolean).join(" &middot; ");
   const note = brand.footerNote ? `<p style="margin:8px 0 0">${esc(fillPlain(brand.footerNote, vals)).replace(/\n/g, "<br>")}</p>` : "";
-  const why = opt.reason || (rule.trigger === "lapsed" ? `You're receiving this because you've visited ${vals.clinic}.`
+  const why = opt.reason || (["lapsed", "birthday"].includes(rule.trigger) ? `You're receiving this because you've visited ${vals.clinic}.`
     : rule.trigger === "paid" ? `You're receiving this because you made a payment to ${vals.clinic}.` : `You're receiving this because you have an appointment with ${vals.clinic}.`);
   const unsub = opt.unsubscribeUrl ? ` <a href="${esc(opt.unsubscribeUrl)}" style="color:${muted};text-decoration:underline">Unsubscribe</a>` : "";
   const pixel = track ? `<img src="${esc(openUrl(app, opt.token))}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0">` : "";
@@ -242,6 +252,7 @@ ${blocks}
         const rc = data.receipt;
         return [`Receipt${rc.number ? " #" + rc.number : ""}${vals.paid_date ? " — paid " + vals.paid_date : ""}`, ...L.items.map(([k, v]) => `${k}: ${v}`), ...L.sums.map(([k, v]) => `${k}: ${v}`), "", ...L.facts.map(([k, v]) => `${k}: ${v}`), L.from.join(" · "), rule.options?.pdf ? "A PDF copy is attached." : ""].filter((x, i, a) => x !== "" || (i > 0 && a[i - 1] !== "")).join("\n") + "\n";
       }
+      case "score": return `${plainText(b.question, vals)}\n${track ? Array.from({ length: 11 }, (_, n) => `${n}: ${scoreLink(n)}`).join("\n") : "(0 to 10)"}\n0 = ${fillPlain(b.low, vals)}, 10 = ${fillPlain(b.high, vals)}\n`;
       case "divider": return "---\n";
       default: return "";
     }

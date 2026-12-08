@@ -28,6 +28,14 @@ export function verifyClick(token, u, h) {
   return { id, url };
 }
 
+// The 0 to 10 buttons of a feedback question: each names its row and its number.
+export const scoreUrl = (appUrl, token, n) => `${appUrl}/api/feedback?t=${encodeURIComponent(token)}&s=${n}&h=${mac("score:" + token + "|" + n)}`;
+export function verifyScore(token, s, h) {
+  const id = idFrom(token), n = Number(s);
+  if (!id || !/^(10|[0-9])$/.test(String(s)) || !same(String(h || ""), mac("score:" + token + "|" + n))) return null;
+  return { id, score: n };
+}
+
 export const openUrl = (appUrl, token) => `${appUrl}/api/t?o=${encodeURIComponent(token)}`;
 export const unsubscribeUrl = (appUrl, token) => `${appUrl}/api/unsubscribe?t=${encodeURIComponent(token)}`;
 

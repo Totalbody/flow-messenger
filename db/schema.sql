@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS clinics (
   checked_at    timestamptz,                -- last time the engine asked Cliniko what changed
   daily_on      text,                       -- clinic-local day of the last once-a-day pass (reminders, thank-yous, haven't-been-back)
   flow_clinic_id text,                      -- the Flow Forms clinic this one belongs to (unique when set): see src/flow-link.js
+  birthday_scan jsonb,                      -- how far today's birthday look-up has got: { day, done } (birth years asked so far)
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -80,3 +81,12 @@ CREATE TABLE IF NOT EXISTS audience_checks (
   clinic_id bigint PRIMARY KEY REFERENCES clinics(id) ON DELETE CASCADE,
   id text NOT NULL, state jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Patient feedback (the 0 to 10 "How did we do?" question): one answer per email,
+-- with the comment they added. Test emails' answers are marked test.
+CREATE TABLE IF NOT EXISTS feedback (
+  queue_id bigint PRIMARY KEY REFERENCES queue(id) ON DELETE CASCADE,
+  clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+  score int NOT NULL CHECK (score BETWEEN 0 AND 10), comment text, test boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), alerted_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS feedback_clinic ON feedback (clinic_id, created_at);
