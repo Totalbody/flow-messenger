@@ -141,7 +141,7 @@ function gate(msg = "") {
   $("#root").innerHTML = `<div class="gate"><form class="card stack" data-form="signin">
     <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b></span></div>
     <label class="f"><span>Admin password</span><input type="password" name="secret" autocomplete="current-password" autofocus required></label>
-    <button type="submit">Sign in</button><a class="small" href="/product/index.html">Explore Flow Messenger</a><p class="small err">${esc(msg)}</p></form></div>`;
+    <button type="submit">Sign in</button><a class="small" href="/">Explore Flow Messenger</a><p class="small err">${esc(msg)}</p></form></div>`;
 }
 function signOut(msg) { S.secret = ""; keep.del(sessionStorage, "fm_secret"); S.dirty = false; gate(msg); }
 
@@ -242,7 +242,7 @@ function setupCard(c) {
   const receipt = s.messages.find((m) => m.id === "receipt");
   const messageLink = (message) => message ? `#/messages/${encodeURIComponent(message.id)}` : "#/messages";
   return `<div class="card setup-card">
-    <div class="ch"><h2>${s.mode === "live" ? "Email setup" : "Test before going live"}</h2><a class="small" href="/product/index.html"${EMBED ? ' target="_blank" rel="noopener"' : ""}>Product overview</a></div>
+    <div class="ch"><h2>${s.mode === "live" ? "Email setup" : "Test before going live"}</h2><a class="small" href="/"${EMBED ? ' target="_blank" rel="noopener"' : ""}>Product overview</a></div>
     <div class="email-setup">
       <a href="#/settings"><b>${s.testEmail ? "Check your test address" : "Set a test address"}</b><span>${s.testEmail ? esc(s.testEmail) : "Choose an inbox you can check."}</span></a>
       <a href="${messageLink(confirmation)}"><b>Test a booking email</b><span>Check the wording and timing, then select Send me a test.</span></a>

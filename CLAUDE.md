@@ -79,7 +79,7 @@
 - Public links use APP_URL, else VERCEL_PROJECT_PRODUCTION_URL. The project has Vercel standard
   protection (all_except_custom_domains): per-deployment URLs need a Vercel login, the production
   address does not. Never build patient-facing links from VERCEL_URL.
-- Admin app is `index.html` + `app.css` + `app.js` (hash routes: overview, messages, an editor per
+- Admin app is `admin/index.html` + `app.css` + `app.js` (hash routes: overview, messages, an editor per
   message, branding, activity, settings, add). CSP allows no inline script: everything is wired by
   `data-act` delegation. LESSON: a top-level `const top` (or window/document/location/name...) in a
   classic script clashes with window's own and kills the whole script; node --check can't see it,
@@ -198,6 +198,16 @@
   promoters/passives/detractors/comments). Admin: a Feedback page (`#/feedback`, also in Flow Forms'
   Messenger menu), a Patient feedback card on the Overview, "Feedback 0–10" in the block list,
   birthday on Messages under "Keeping in touch".
+- The address is the website (owner, 8 Dec: "whats the messenger website address as it takes me to the
+  login page? should take me to website"). https://messenger.flowforms.nz/ shows the website
+  (`product/index.html`, rewritten to `/`; `/product/` and `/product/index.html` redirect there), whose
+  Sign in goes to Flow Forms. The admin page moved to `admin/index.html` (the admin password is now at
+  /admin/; `/index.html` redirects there). Flow Forms still frames `/?embed=1`: vercel.json rewrites `/`
+  WITH an `embed` query to the admin page and gives that alone the frame-ancestors CSP; `/` without
+  it is the website with X-Frame-Options DENY. The website's "New" section, two Harbour samples
+  (`product/harbour/feedback.html` → `feedback-answer.html` → `feedback-thanks.html`, `birthday.html`,
+  with card pictures) and an FAQ cover birthdays and feedback; samples are rendered by renderEmail in
+  the Harbour look (scratch script, not committed).
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
