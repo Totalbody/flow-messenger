@@ -365,3 +365,4 @@ body.embed .shell{display:block;min-height:0}
 body.embed .main{padding-top:30px}
 body.embed .gate{min-height:60vh;background:transparent}
 @media(max-width:860px){body.embed .main{padding-top:20px}}
+.flowbrand{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}.flowbrand h3{margin:0 0 4px}.flowbrand .hint{margin:0}

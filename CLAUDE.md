@@ -163,6 +163,7 @@
   `FLOW_APP_URL` (default https://app.flowforms.nz) is the only origin a pass is taken from once
   the app has loaded. Clinic logins of Messenger's own are no longer the plan: Flow Forms is the
   login. Billing for the add-on is not built.
+- Flow Forms branding (owner, 8 Dec: "should the flow forms logo also be used in messenger as well? … yes build that"). Action `flow-brand` (POST, "srv" pass only; `flowBrand` in `api/clinics.js`, body up to 4.3 MB): Flow Forms hands over `{brand: {logo, logoDark (data URLs), colour, displayName, phone, email, website, address}}`; pictures go through `saveImage` (the same check as an upload), only what is given is taken, and fonts, header style, booking/review links and the rest of `settings.brand` are left alone. Flow Forms sends it once when a clinic is first made here, and again when the clinic presses "Use my Flow Forms branding" on the Branding page (framed only: the page asks the page around it, { flowMessenger: "brand" } → { flowMessengerBrand: [what was taken] | null }, then reloads the clinic). After that the two brandings are separate.
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page

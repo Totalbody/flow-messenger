@@ -155,6 +155,47 @@ async function countAudience(clinic, b, ruleOf) {
   return { status: 200, body: done ? { done: true, ...scanResult(state) } : { done: false, check: id, waitMs, ...scanProgress(state) } };
 }
 
+// A picture a clinic uploads (or Flow Forms hands over): checked by its bytes, kept once per clinic.
+async function saveImage(clinicId, dataUrl, name) {
+  const m = /^data:([a-z/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+  if (!m) return { error: "That isn't a picture we can use." };
+  const bytes = Buffer.from(m[2], "base64");
+  if (bytes.length > MAX_IMAGE) return { error: "That picture is too big (1.5 MB at most)." };
+  const kind = IMG.find(([, test]) => test(bytes));
+  if (!kind) return { error: "Please use a PNG, JPEG, GIF or WebP picture." };
+  const hash = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+  const { rows: [a] } = await db().query(
+    `INSERT INTO assets (clinic_id, hash, mime, size, bytes, name) VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (clinic_id, hash) DO UPDATE SET name=coalesce(EXCLUDED.name, assets.name) RETURNING id, hash`,
+    [clinicId, hash, kind[0], bytes.length, bytes, String(name || "").slice(0, 120) || null]);
+  return { ref: `${a.id}.${a.hash}` };
+}
+
+// The clinic's Flow Forms branding, handed over server to server (action flow-brand, "srv" pass):
+// its logo, logo for dark backgrounds, colour and practice details. Only what Flow Forms has is
+// taken; everything else about the emails (fonts, header, links) is left as it is. Used when a
+// clinic first gets Messenger and by "Use my Flow Forms branding" on the Branding page.
+async function flowBrand(flowClinicId, b) {
+  const { rows: [clinic] } = await db().query("SELECT * FROM clinics WHERE flow_clinic_id=$1", [flowClinicId]);
+  if (!clinic) return { status: 404, body: { error: "Messenger isn't set up for this clinic yet." } };
+  const from = b.brand && typeof b.brand === "object" ? b.brand : {};
+  const st = settingsOf(clinic), patch = {}, took = [];
+  for (const [theirs, ours, label] of [["logo", "logo", "logo"], ["logoDark", "logoDark", "logo for dark backgrounds"]]) {
+    if (!from[theirs]) continue;
+    const a = await saveImage(clinic.id, from[theirs], "From Flow Forms");
+    if (a.ref) { patch[ours] = a.ref; took.push(label); }
+  }
+  if (/^#[0-9a-f]{6}$/i.test(String(from.colour || ""))) { patch.colour = from.colour; patch.buttonColour = ""; took.push("colour"); }
+  let details = false;
+  for (const k of ["displayName", "phone", "email", "website", "address"]) {
+    if (typeof from[k] === "string" && from[k].trim()) { patch[k] = from[k].trim(); details = true; }
+  }
+  if (details) took.push("practice details");
+  if (!took.length) return { status: 200, body: { took: [] } };
+  await db().query("UPDATE clinics SET settings=$2 WHERE id=$1", [clinic.id, normaliseSettings({ ...st, brand: { ...st.brand, ...patch } })]);
+  return { status: 200, body: { took } };
+}
+
 // Flow Forms' server makes sure its clinic has a Messenger clinic (action flow-link, "srv" pass
 // only). It first says only a print of the Cliniko key it holds; the key itself is sent when
 // Messenger has no clinic for it yet, or holds a different key (the clinic re-pasted it in Flow
@@ -216,13 +257,18 @@ export default async function handler(req, res) {
         const out = await flowLink(flow.clinicId, await readBody(req, 20_000), process.env.FLOW_LINK_SECRET);
         return res.status(out.status).json(out.body);
       }
+      if (action === "flow-brand") {
+        if (req.method !== "POST" || flow.kind !== "srv") return res.status(403).json({ error: "Not allowed." });
+        const out = await flowBrand(flow.clinicId, await readBody(req, 4_300_000));
+        return res.status(out.status).json(out.body);
+      }
       // Everything else is about the one clinic the pass names, whatever id the request carries.
       if (flow.kind !== "ui" || action === "create") return res.status(403).json({ error: "Not allowed." });
       const { rows: [mine] } = await db().query("SELECT id FROM clinics WHERE flow_clinic_id=$1", [flow.clinicId]);
       if (!mine) return res.status(404).json({ error: "Messenger isn't set up for this clinic yet. Open it from Flow Forms again." });
       req.query.id = String(mine.id);
       if (req.method === "POST") { b = { ...(await readBody(req, 3_000_000)), id: mine.id }; }
-    } else if (action === "flow-link") return res.status(403).json({ error: "Not allowed." });
+    } else if (action === "flow-link" || action === "flow-brand") return res.status(403).json({ error: "Not allowed." });
     if (req.method === "GET") {
       if (!action) {
         const { rows } = flow
@@ -323,18 +369,9 @@ export default async function handler(req, res) {
       catch (e) { return res.status(400).json({ error: e.message }); }
     }
     if (action === "upload") {
-      const m = /^data:([a-z/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.dataUrl || ""));
-      if (!m) return res.status(400).json({ error: "That isn't a picture we can use." });
-      const bytes = Buffer.from(m[2], "base64");
-      if (bytes.length > MAX_IMAGE) return res.status(400).json({ error: "That picture is too big (1.5 MB at most)." });
-      const kind = IMG.find(([, test]) => test(bytes));
-      if (!kind) return res.status(400).json({ error: "Please use a PNG, JPEG, GIF or WebP picture." });
-      const hash = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 16);
-      const { rows: [a] } = await db().query(
-        `INSERT INTO assets (clinic_id, hash, mime, size, bytes, name) VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (clinic_id, hash) DO UPDATE SET name=coalesce(EXCLUDED.name, assets.name) RETURNING id, hash`,
-        [clinic.id, hash, kind[0], bytes.length, bytes, String(b.name || "").slice(0, 120) || null]);
-      return res.json({ ref: `${a.id}.${a.hash}`, url: `${appUrl(req)}/api/img?i=${a.id}.${a.hash}` });
+      const a = await saveImage(clinic.id, b.dataUrl, b.name);
+      if (a.error) return res.status(400).json({ error: a.error });
+      return res.json({ ref: a.ref, url: `${appUrl(req)}/api/img?i=${a.ref}` });
     }
     if (action === "unsuppress") {
       await db().query("DELETE FROM suppression WHERE clinic_id=$1 AND email=lower($2)", [clinic.id, String(b.email || "")]);
