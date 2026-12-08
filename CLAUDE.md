@@ -208,6 +208,7 @@
   (`product/harbour/feedback.html` → `feedback-answer.html` → `feedback-thanks.html`, `birthday.html`,
   with card pictures) and an FAQ cover birthdays and feedback; samples are rendered by renderEmail in
   the Harbour look (scratch script, not committed).
+- Switching sending on starts clean (owner, 9 Dec: "when we merge messenger into form the email message just started sending test emails why was that? If I turn on the emails again … will it start randomly firing off?"). The 45 test emails came from the first check catching up: the day's pass reads the coming visits, and a reminder whose time had already passed (or a thank-you within 12 hours) was sent at once. Now, when sending goes from off to on (Settings' "Sending is on", or Flow Forms' flow-hold letting go), `clinics.sending_since` and `checked_at` are set to now: nothing that changed while it was off is read, and no email whose own time is before `sending_since` is sent late (`beforeStart` in src/triggers.js: reminders, thank-yous, recalls, cancellations, receipts, birthdays). Emails still to come are queued for their normal times. Saving Settings while already on changes nothing. Clinics that were never switched off (sending_since null) work as before. Tests in test/restart.test.js.
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page

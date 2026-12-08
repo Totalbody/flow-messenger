@@ -72,6 +72,7 @@ export function decideAppointment(a, rules, ctx) {
       const t = r.timing;
       let at = t.mode === "hours" ? new Date(start.getTime() - t.hours * H) : atLocal(addDays(localDay(start, tz), -t.days), t.hour, 0, tz);
       if (at < now) {
+        if (beforeStart(at, ctx)) continue;
         // Too late for its time. A fresh booking already got its confirmation;
         // an older one we only just noticed is reminded now, if that still helps.
         if (a.isNew) continue;
@@ -86,7 +87,7 @@ export function decideAppointment(a, rules, ctx) {
       const t = r.timing;
       let at = t.mode === "day" ? atLocal(addDays(localDay(start, tz), t.days), t.hour, 0, tz) : new Date(end.getTime() + t.hours * H);
       if (at < now) {
-        if (now - at > 12 * H) continue; // never send a stale thank-you
+        if (now - at > 12 * H || beforeStart(at, ctx)) continue; // never send a stale thank-you
         at = now;
       }
       out.picks.push({ rule: r, ref: `${a.id}@${startIso}`, sendAt: outOfQuietHours(at, tz, quiet) });
@@ -94,6 +95,10 @@ export function decideAppointment(a, rules, ctx) {
   }
   return out;
 }
+
+// Sending was switched on at ctx.startedAt: an email whose own time was before
+// then is never sent late. Switching on starts clean, it doesn't catch up.
+const beforeStart = (at, ctx) => !!(ctx.startedAt && at < ctx.startedAt);
 
 // A cancellation we've just seen. a.cancelledAt is when Cliniko recorded it.
 export function decideCancelled(a, rules, ctx) {
@@ -108,6 +113,7 @@ export function decideCancelled(a, rules, ctx) {
   for (const r of ok) {
     const t = r.timing;
     const due = t.mode === "day" ? atLocal(addDays(localDay(a.cancelledAt, tz), t.days), t.hour, 0, tz) : new Date(a.cancelledAt.getTime() + t.delayMins * MIN);
+    if (beforeStart(a.cancelledAt, ctx)) continue;
     const at = new Date(Math.max(now.getTime(), due.getTime()));
     out.picks.push({ rule: r, ref: a.id, sendAt: outOfQuietHours(at, tz, quiet) });
   }
@@ -139,6 +145,7 @@ export function decideLapsed(a, rules, ctx) {
   out.needsFirstVisit = needsFirstVisit;
   for (const r of ok) {
     let at = atLocal(today, r.timing.hour, 0, tz);
+    if (beforeStart(at, ctx)) continue;
     if (at < now) at = now;
     out.picks.push({ rule: r, ref: `p${a.patientId}@${visitDay}`, sendAt: outOfQuietHours(at, tz, quiet) });
   }
@@ -156,7 +163,7 @@ export function decidePaid(inv, rules, ctx) {
   for (const r of rules) {
     if (r.trigger !== "paid" || !matchesWho(r.who, inv) || !payerOk(r.who, inv)) continue;
     const due = new Date(inv.closedAt.getTime() + r.timing.delayMins * MIN);
-    if (now - due > 3 * 24 * H) continue;
+    if (now - due > 3 * 24 * H || beforeStart(inv.closedAt, ctx)) continue;
     const at = new Date(Math.max(now.getTime(), due.getTime()));
     out.picks.push({ rule: r, ref: `i${inv.id}`, sendAt: outOfQuietHours(at, tz, quiet), dueAt: due });
   }
@@ -195,6 +202,7 @@ export function decideBirthday(p, day, rules, ctx) {
     const months = r.who.seenMonths;
     if (months && !(p.lastVisit && new Date(p.lastVisit) >= new Date(now.getTime() - months * 30.44 * 24 * H))) continue;
     let at = atLocal(day, r.timing.hour, 0, tz);
+    if (beforeStart(at, ctx)) continue;
     if (at < now) at = now;
     const send = outOfQuietHours(at, tz, quiet);
     if (localDay(send, tz) !== day) continue; // too late in the day: a birthday wish is never a day late

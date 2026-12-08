@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS clinics (
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS daily_on text;
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS flow_clinic_id text;
 ALTER TABLE clinics ADD COLUMN IF NOT EXISTS birthday_scan jsonb;
+ALTER TABLE clinics ADD COLUMN IF NOT EXISTS sending_since timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS clinics_flow_clinic ON clinics (flow_clinic_id) WHERE flow_clinic_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS queue (
   id bigserial PRIMARY KEY, clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
