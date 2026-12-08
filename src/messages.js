@@ -92,7 +92,7 @@ export const BUILTINS = [
     content: {
       subject: "See you {day}, {first_name}",
       preheader: "{when}",
-      blocks: [H("See you {day}"), T("Just a reminder about your appointment. If you can't make it, please let us know so someone else can have the time."), D()],
+      blocks: [H("See you {day}"), T("Just a reminder about your appointment. If you can't make it, please reply to this email or give us a call, so someone else can have the time."), D()],
     },
   },
   {
