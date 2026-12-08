@@ -79,6 +79,8 @@ function askForPass() {
 }
 if (EMBED) window.addEventListener("message", (e) => {
   if (e.source !== window.parent || (pass.origin && e.origin !== pass.origin)) return;
+  // Flow Forms' answer to "Use my Flow Forms branding": what it handed over, or why not.
+  if (e.data && typeof e.data === "object" && "flowMessengerBrand" in e.data && pass.brand) { const done = pass.brand; pass.brand = null; done(e.data.flowMessengerBrand); return; }
   const got = e.data && typeof e.data === "object" ? e.data.flowMessengerPass : null;
   if (typeof got !== "string" || !/^fl1\.[\w-]+\.[\w-]+$/.test(got)) return;
   S.secret = got;
@@ -667,7 +669,7 @@ function drawBranding() {
   const pvSel = `<select data-o="ui" data-k="ui.pvMsg" data-rr="1" aria-label="Message to preview">${c.settings.messages.map((m) => opt(m.id, m.name, S.ui.pvMsg)).join("")}</select>`;
   useFonts([b.headingFont, b.bodyFont]);
   page(pageHead("Branding", "How every email from this clinic looks. Changes show on the right straight away.") + banners() + `<div class="editor"><div>
-    <div class="card"><div class="sec"><h3>Email themes</h3><p class="hint">Choose a layout to start with. You can fine-tune the colours, logo and fonts below.</p><div class="theme-grid">${EMAIL_THEMES.map(([name,desc,header],i)=>`<button class="theme-choice" data-act="emailtheme" data-v="${i}"><span class="theme-sample ${header}"><i></i><i></i><i></i></span><strong>${name}</strong><small>${desc}</small></button>`).join("")}</div></div><div class="sec"><h3>Clinic logos</h3><p class="hint">Upload a logo for light backgrounds and optionally a white or reversed version for dark backgrounds. The email selects the appropriate logo automatically.</p>
+    ${EMBED ? `<div class="card flowbrand"><div><h3>Same look as your forms</h3><p class="hint">Bring in the logo, colour and practice details from Flow Forms' Branding. Your fonts, header style and links here stay as they are.</p></div><button class="ghost" data-act="flowbrand">Use my Flow Forms branding</button></div>` : ""}<div class="card"><div class="sec"><h3>Email themes</h3><p class="hint">Choose a layout to start with. You can fine-tune the colours, logo and fonts below.</p><div class="theme-grid">${EMAIL_THEMES.map(([name,desc,header],i)=>`<button class="theme-choice" data-act="emailtheme" data-v="${i}"><span class="theme-sample ${header}"><i></i><i></i><i></i></span><strong>${name}</strong><small>${desc}</small></button>`).join("")}</div></div><div class="sec"><h3>Clinic logos</h3><p class="hint">Upload a logo for light backgrounds and optionally a white or reversed version for dark backgrounds. The email selects the appropriate logo automatically.</p>
       <div class="dual-logos">${[["logo","Light backgrounds","For white or pale headers"],["logoDark","Dark backgrounds","For dark or bold coloured headers"]].map(([key,title,desc])=>`<div class="logo-card"><h4>${title}</h4><p class="hint">${desc}</p><div class="logo-preview ${key==="logoDark"?"logo-preview-dark":""}">${b[key]?`<img src="${esc(imgUrl(b[key]))}" alt="${title} logo">`:"No logo uploaded"}</div><div class="inline"><label class="btn ghost">${I.upload}${b[key]?"Change":"Upload"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-up="${key}" hidden></label>${b[key]?`<button class="quiet" data-act="nologo" data-key="${key}">Remove</button>`:""}</div></div>`).join("")}</div>
       <p class="hint" style="margin-top:12px">Transparent PNGs work best. If only one logo is uploaded, it will appear on a contrasting background when needed.</p>
       <div class="logo-options" style="margin-top:18px"><div class="f"><span>Size</span>${seg("logoSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]], b.logoSize, "brand", true)}</div>
@@ -1078,6 +1080,22 @@ const ACT = {
   emailtheme(el) { const theme = EMAIL_THEMES[Number(el.dataset.v)]; if (!theme) return; const [, , header, buttonShape, corners, logoAlign] = theme; Object.assign(S.brand,{header,buttonShape,corners,logoAlign}); dirty(); drawBranding(); },
   preset(el) { S.brand.colour = el.dataset.c; S.brand.background = el.dataset.bg; S.brand.buttonColour = ""; dirty(); drawBranding(); },
   nologo(el) { const key = el.dataset.key === "logoDark" ? "logoDark" : "logo"; S.brand[key] = ""; dirty(); drawBranding(); },
+  // Framed in Flow Forms: ask the page around us to hand over the clinic's Flow Forms logo, colour
+  // and practice details. It goes server to server; this page only hears what was taken.
+  async flowbrand(el) {
+    if (S.dirty && !confirm("You have branding changes that aren't saved. Bring in your Flow Forms branding anyway?")) return;
+    el.disabled = true;
+    const got = await new Promise((ok) => {
+      const t = setTimeout(() => { pass.brand = null; ok(null); }, 30000);
+      pass.brand = (v) => { clearTimeout(t); ok(v); };
+      window.parent.postMessage({ flowMessenger: "brand" }, pass.origin || "*");
+    });
+    el.disabled = false;
+    if (!Array.isArray(got)) return toast("We couldn't reach Flow Forms just now. Try again in a moment.", true);
+    if (!got.length) return toast("There's no logo or colour saved in Flow Forms' Branding yet.", true);
+    try { const all = await api(""); S.clinics = all.clinics; S.dirty = false; branding(); toast(`Brought in from Flow Forms: ${got.join(", ")}`); }
+    catch (er) { fail(er); }
+  },
   async savebrand(el) {
     el.disabled = true;
     try { const d = await post("settings", { settings: { brand: S.brand } }); refreshClinic(d.clinic); S.brand = clone(clinic().settings.brand); S.dirty = false; toast("Branding saved"); drawBranding(); }
