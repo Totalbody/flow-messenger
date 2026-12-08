@@ -181,10 +181,12 @@ async function flowLink(flowClinicId, b, secret) {
   const name = String(b.name || "New clinic").slice(0, 120);
   let tz = String(b.timezone || "Pacific/Auckland");
   try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { tz = "Pacific/Auckland"; }
+  // Paused to begin with (owner, 8 Dec: opening the page once sent her 45 test emails, one for every
+  // visit booked): nothing is read from Cliniko or sent until the clinic ticks "Sending is on".
   const c = await db().connect();
   try {
     await c.query("BEGIN");
-    const { rows } = await c.query("INSERT INTO clinics (name, timezone, shard, cliniko_key, settings, flow_clinic_id) VALUES ($1,$2,$3,'pending',$4,$5) RETURNING id",
+    const { rows } = await c.query("INSERT INTO clinics (name, timezone, shard, cliniko_key, settings, flow_clinic_id, active) VALUES ($1,$2,$3,'pending',$4,$5,false) RETURNING id",
       [name, tz, api.shard, normaliseSettings({ testEmail: b.testEmail || "" }), flowClinicId]);
     await c.query("UPDATE clinics SET cliniko_key=$2 WHERE id=$1", [rows[0].id, seal(key, `clinic:${rows[0].id}`)]);
     await c.query("COMMIT");

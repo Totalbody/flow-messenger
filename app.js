@@ -206,7 +206,7 @@ function banners() {
   const c = clinic(), s = c.settings, out = [];
   if (S.meta.dryRun) out.push(`<div class="banner info">${I.alert}<div><b>Dry run is on.</b> Nothing is really emailed while <code>MESSENGER_DRY_RUN</code> is 1 — the log shows what would have gone.</div></div>`);
   if (s.mode !== "live") out.push(`<div class="banner">${I.alert}<div><b>Test mode.</b> Every email goes to ${s.testEmail ? esc(s.testEmail) : "<b>no address yet</b>"}, not to patients. Switch to live in <a href="#/settings">Settings</a> when you're happy.</div></div>`);
-  if (!c.active) out.push(`<div class="banner">${I.stop}<div><b>Sending is paused for this clinic.</b> Turn it back on in <a href="#/settings">Settings</a>.</div></div>`);
+  if (!c.active) out.push(`<div class="banner">${I.stop}<div><b>${EMBED && s.mode !== "live" ? "Nothing is being sent yet." : "Sending is paused for this clinic."}</b> ${EMBED && s.mode !== "live" ? `Look over your messages first, then tick "Sending is on" in <a href="#/settings">Settings</a>. While you're in test mode, an email for every booking, reminder and follow-up then comes to you instead of the patient.` : `Turn it back on in <a href="#/settings">Settings</a>.`}</div></div>`);
   return out.join("");
 }
 const page = (html) => { $("#page").innerHTML = html; };
