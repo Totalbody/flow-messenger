@@ -1,22 +1,21 @@
 WEBVTT
 
-00:00:00.160 --> 00:00:04.859
-Say Jamie’s just booked in for the first time at Flat
+00:00:00.000 --> 00:00:02.240
+In Cliniko, make a booking for a new patient.
+
+00:00:02.460 --> 00:00:05.900
+Here Jamie Taylor has an initial consultation at Flat
 Bush.
 
-00:00:05.189 --> 00:00:10.701
-Once you save that booking in Cliniko, Flow Messenger
-checks your welcome email settings.
+00:00:06.120 --> 00:00:09.240
+When the booking is saved, Flow Messenger checks the
+Welcome rule.
 
-00:00:11.760 --> 00:00:18.042
-If you’ve got that email switched on and the booking
-matches, this is what Jamie gets.
+00:00:12.400 --> 00:00:17.680
+If the Welcome rule is enabled and the appointment
+matches, Jamie gets the welcome email with the clinic
+details and the intake form link.
 
-00:00:18.372 --> 00:00:23.839
-You can pop in a photo and add a button for the intake
-form.
-
-00:00:27.260 --> 00:00:32.371
-Jamie can tap that button and do the form before they
-come in.
+00:00:19.800 --> 00:00:22.305
+The button opens the clinic’s intake page.
 
