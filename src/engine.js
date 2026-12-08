@@ -12,6 +12,8 @@ import { localDay, addDays, atLocal, friendly } from "./time.js";
 import { renderEmail } from "./templates.js";
 import { sendEmail } from "./send.js";
 import { tokenFor, unsubscribeUrl, appUrl } from "./track.js";
+import { formLinkFor, formNote } from "./flow-forms.js";
+import { FORM_TRIGGERS } from "./messages.js";
 
 const MIN = 60e3, H = 3600e3;
 const OVERLAP_MS = 2 * MIN;         // re-read a little of the last window; the queue's unique key absorbs repeats
@@ -376,14 +378,14 @@ async function checkBeforeSend(row, rule, api, now) {
 }
 
 // Render and hand one email to Resend. Shared by the queue and "Send a test".
-async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app }) {
+async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app, form = null }) {
   const test = s.mode !== "live";
   const to = test ? s.testEmail : toPatient;
   if (!to) throw new Error(test ? "Test mode: add a test email address in Settings" : "no email");
   const token = app ? tokenFor(rowId) : null;
   const unsub = app ? unsubscribeUrl(app, token) : null;
   const reason = test ? `This is a test from Flow Messenger${toPatient ? `. In live mode it would go to ${toPatient}` : ""}.` : undefined;
-  const full = { ...data, ...locationFor(s, data), clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data, { sameAppointment: rule.trigger === "dna" }) };
+  const full = { ...data, ...(form ? { form } : {}), ...locationFor(s, data), clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data, { sameAppointment: rule.trigger === "dna" }) };
   const mail = renderEmail(rule, full, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
   const subject = test ? `[Test] ${mail.subject}` : mail.subject;
   const headers = unsub ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined;
@@ -391,7 +393,7 @@ async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app }
   const res = await sendEmail({ to, subject, html: mail.html, text: mail.text, headers, attachments: pdf?.file ? [pdf.file] : undefined,
     fromName: s.sender.fromName || s.brand.displayName || clinicName, replyTo: s.sender.replyTo || s.brand.email });
   const dry = process.env.MESSENGER_DRY_RUN === "1";
-  const note = [dry ? `dry run: not really emailed (would go to ${to})` : test ? `test mode, sent to ${to}` : "", pdf?.error ? `sent without the PDF (${pdf.error})` : ""].filter(Boolean).join("; ");
+  const note = [dry ? `dry run: not really emailed (would go to ${to})` : test ? `test mode, sent to ${to}` : "", pdf?.error ? `sent without the PDF (${pdf.error})` : "", formNote(form)].filter(Boolean).join("; ");
   return { subject, providerId: res.id || null, test, to, reason: note || null };
 }
 
@@ -426,7 +428,7 @@ export async function sendDue({ budgetMs = 60_000, now: at, app = appUrl() } = {
       `UPDATE queue q SET attempts = attempts + 1, send_at = now() + interval '10 minutes' FROM clinics c
         WHERE q.id = (SELECT id FROM queue WHERE status='pending' AND send_at <= $1 ORDER BY send_at LIMIT 1 FOR UPDATE SKIP LOCKED)
           AND c.id = q.clinic_id
-        RETURNING q.*, c.name AS clinic_name, c.settings AS clinic_settings, c.cliniko_key, c.timezone, c.active`, [now]);
+        RETURNING q.*, c.name AS clinic_name, c.settings AS clinic_settings, c.cliniko_key, c.timezone, c.active, c.flow_clinic_id`, [now]);
     const row = rows[0];
     if (!row) break;
     const skip = async (reason) => { skipped++; await db().query("UPDATE queue SET status='skipped', reason=$2 WHERE id=$1", [row.id, reason]); };
@@ -441,7 +443,12 @@ export async function sendDue({ budgetMs = 60_000, now: at, app = appUrl() } = {
       if (!apis.has(row.clinic_id)) apis.set(row.clinic_id, client(open(row.cliniko_key, `clinic:${row.clinic_id}`)));
       const v = await checkBeforeSend(row, rule, apis.get(row.clinic_id), now);
       if (v.skip) { await skip(v.skip); continue; }
-      const out = await deliver({ rowId: row.id, rule, data: { tz: row.timezone, ...v.data }, s, clinicName: row.clinic_name, toPatient: row.to_email, now, app });
+      // A form button: the patient's own link, asked of Flow Forms now (never stored: only the email has it).
+      const fb = rule.content.blocks.find((b) => b.t === "form");
+      const form = fb && row.flow_clinic_id && FORM_TRIGGERS.includes(rule.trigger)
+        ? await formLinkFor({ flowClinicId: row.flow_clinic_id, patientId: row.patient_id, appointmentId: row.appointment_id, test: s.mode !== "live", skipDone: fb.skipDone })
+        : null;
+      const out = await deliver({ rowId: row.id, rule, data: { tz: row.timezone, ...v.data }, s, clinicName: row.clinic_name, toPatient: row.to_email, now, app, form });
       await db().query("UPDATE queue SET status='sent', sent_at=now(), subject=$2, provider_id=$3, reason=$4, test=$5, data=$6 WHERE id=$1",
         [row.id, out.subject, out.providerId, out.reason, out.test, v.data]);
       sent++;
@@ -464,7 +471,9 @@ export async function sendTest({ clinic, rule, settings, data, app }) {
     `INSERT INTO queue (clinic_id, kind, trigger, ref, send_at, to_email, data, status, test, attempts) VALUES ($1,$2,$3,$4,now(),$5,$6,'pending',true,1) RETURNING id`,
     [clinic.id, rule.id || "draft", rule.trigger, ref, s.testEmail, data]);
   try {
-    const out = await deliver({ rowId: row.id, rule, data, s, clinicName: clinic.name, toPatient: null, now: new Date(), app });
+    // A test from the editor: the form button goes to the clinic's form as a patient without a link of their own gets it.
+    const form = rule.content?.blocks?.some((b) => b.t === "form") && clinic.flow_clinic_id ? await formLinkFor({ flowClinicId: clinic.flow_clinic_id, test: true }) : null;
+    const out = await deliver({ rowId: row.id, rule, data, s, clinicName: clinic.name, toPatient: null, now: new Date(), app, form });
     await db().query("UPDATE queue SET status='sent', sent_at=now(), subject=$2, provider_id=$3, reason=$4 WHERE id=$1", [row.id, out.subject, out.providerId, out.reason || "test send"]);
     return { to: out.to, subject: out.subject, dryRun: process.env.MESSENGER_DRY_RUN === "1" };
   } catch (e) {

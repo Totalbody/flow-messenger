@@ -169,7 +169,7 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
 <p style="margin:8px 0 0;font:12px/1.5 ${bf};color:${muted}">${L.from.map(esc).join(" &middot; ")}</p>${pdf}
 </td></tr></table>`;
   };
-  const button = (text, url, align) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr><td align="${align === "center" ? "center" : "left"}" style="padding:8px 0 ${space.gap}px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(link(url))}" style="display:inline-block;padding:16px 26px;font:600 16px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table></td></tr></table>`;
+  const button = (text, url, align, raw = false) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr><td align="${align === "center" ? "center" : "left"}" style="padding:8px 0 ${space.gap}px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${btn};border-radius:${br}px"><a href="${esc(raw ? url : link(url))}" style="display:inline-block;padding:16px 26px;font:600 16px ${bf};color:${onColour(btn)};text-decoration:none">${text}</a></td></tr></table></td></tr></table>`;
   // Patient feedback: 0 to 10, each a signed link to our feedback page. Untracked
   // (a preview) the numbers link nowhere.
   const scoreLink = (n) => (track ? scoreUrl(app, opt.token, n) : "#");
@@ -178,6 +178,15 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 ${space.gap}px"><tr><td style="font:700 17px/1.45 ${hf};color:${head};padding-bottom:12px">${inline(b.question, vals, link, c)}</td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed"><tr>${cells}</tr></table></td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding-top:8px;font:13px ${bf};color:${muted}">0 = ${esc(fillPlain(b.low, vals))}</td><td align="right" style="padding-top:8px;font:13px ${bf};color:${muted}">10 = ${esc(fillPlain(b.high, vals))}</td></tr></table></td></tr></table>`;
+  };
+  // The form button's link: the patient's own (data.form), else the clinic's plain form address; none when
+  // Flow Forms said they've filled it in already (data.form.skip).
+  const formFor = (b) => {
+    const f = data.form;
+    if (f?.skip) return null;
+    if (f?.url && /^https:\/\//.test(f.url)) return { url: f.url, own: !!f.own };
+    const u = cleanUrl(b.url);
+    return u.startsWith("http") ? { url: u, own: false } : null;
   };
   const blocks = rule.content.blocks.map((b) => {
     const al = b.align === "center" ? "center" : "left";
@@ -209,6 +218,15 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
       case "details": return details(b);
       case "receipt": return receipt();
       case "score": return score(b);
+      case "form": {
+        // The patient's own link (data.form.url, made by Flow Forms as the email goes) is used as it is:
+        // never sent through our click tracking, so it isn't kept anywhere but the email.
+        const f = formFor(b);
+        if (!f) return "";
+        const lead = b.lead ? `<p style="margin:0 0 ${space.gap}px;font:16px/1.7 ${bf};color:${ink};text-align:${al}">${inline(b.lead, vals, link, c)}</p>` : "";
+        const note = f.own && b.note ? `<p style="margin:-${Math.round(space.gap / 2)}px 0 ${space.gap}px;font:13px/1.6 ${bf};color:${muted};text-align:${al}">${esc(fillPlain(b.note, vals))}</p>` : "";
+        return lead + button(esc(fillPlain(b.text, vals)), f.url, al, f.own) + note;
+      }
       case "divider": return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="border-top:1px solid ${shade(ink, 0.82)};font-size:0;line-height:0">&nbsp;</td></tr></table>`;
       case "spacer": return `<div style="height:${b.size || 20}px;line-height:${b.size || 20}px;font-size:0">&nbsp;</div>`;
       default: return "";
@@ -252,6 +270,7 @@ ${blocks}
         const rc = data.receipt;
         return [`Receipt${rc.number ? " #" + rc.number : ""}${vals.paid_date ? " — paid " + vals.paid_date : ""}`, ...L.items.map(([k, v]) => `${k}: ${v}`), ...L.sums.map(([k, v]) => `${k}: ${v}`), "", ...L.facts.map(([k, v]) => `${k}: ${v}`), L.from.join(" · "), rule.options?.pdf ? "A PDF copy is attached." : ""].filter((x, i, a) => x !== "" || (i > 0 && a[i - 1] !== "")).join("\n") + "\n";
       }
+      case "form": { const f = formFor(b); return f ? [b.lead && plainText(b.lead, vals), `${fillPlain(b.text, vals)}: ${f.url}`, f.own && b.note && fillPlain(b.note, vals)].filter(Boolean).join("\n") + "\n" : ""; }
       case "score": return `${plainText(b.question, vals)}\n${track ? Array.from({ length: 11 }, (_, n) => `${n}: ${scoreLink(n)}`).join("\n") : "(0 to 10)"}\n0 = ${fillPlain(b.low, vals)}, 10 = ${fillPlain(b.high, vals)}\n`;
       case "divider": return "---\n";
       default: return "";
