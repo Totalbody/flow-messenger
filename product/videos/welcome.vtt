@@ -1,24 +1,21 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:04.480
-A receptionist books Jamie’s first appointment in
-Cliniko at Harbour Physio in Flat Bush.
+00:00:00.000 --> 00:00:02.240
+In Cliniko, make a booking for a new patient.
 
-00:00:04.700 --> 00:00:07.171
-Flow Messenger checks the booking against the Welcome
-rule.
+00:00:02.460 --> 00:00:05.900
+Here Jamie Taylor has an initial consultation at Flat
+Bush.
 
-00:00:10.300 --> 00:00:12.380
-Here is the welcome email Jamie sees.
+00:00:06.120 --> 00:00:09.240
+When the booking is saved, Flow Messenger checks the
+Welcome rule.
 
-00:00:12.600 --> 00:00:17.420
-It includes the clinic photo, appointment information
-and a button for the clinic intake form.
+00:00:12.400 --> 00:00:17.680
+If the Welcome rule is enabled and the appointment
+matches, Jamie gets the welcome email with the clinic
+details and the intake form link.
 
-00:00:19.700 --> 00:00:22.180
+00:00:19.800 --> 00:00:22.305
 The button opens the clinic’s intake page.
-
-00:00:22.400 --> 00:00:25.120
-Add your own published Flow Forms link to a button in
-the email editor.
 
