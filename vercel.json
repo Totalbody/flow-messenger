@@ -13,11 +13,13 @@
     { "source": "/(.*)", "headers": [
       { "key": "X-Content-Type-Options", "value": "nosniff" },
       { "key": "Referrer-Policy", "value": "no-referrer" },
-      { "key": "X-Frame-Options", "value": "DENY" },
       { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains" }
     ]},
+    { "source": "/(.+)", "headers": [
+      { "key": "X-Frame-Options", "value": "DENY" }
+    ]},
     { "source": "/", "headers": [
-      { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; script-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+      { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; script-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors https://app.flowforms.nz; base-uri 'self'; form-action 'self'; object-src 'none'" },
       { "key": "Cache-Control", "value": "no-cache" }
     ]},
     { "source": "/index.html", "headers": [

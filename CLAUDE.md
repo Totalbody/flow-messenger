@@ -145,6 +145,24 @@
   Before turning it back on: the live count was too slow for a big clinic and the groups weren't
   what she wanted; ask what criteria she needs first. A newsletter to current patients needs
   SENDING built (with a cap per send), which doesn't exist.
+- Inside Flow Forms (owner, 8 Dec: "add flow messenger into flow forms … option b same page? Same
+  login etc"). Flow Forms' staff app has a Messenger page that frames this admin app
+  (`/?embed=1`): `EMBED` in `app.js` shows NO menu at all (Flow Forms' own menu has Messages and Activity and opens each page as `/?embed=1#/<page>`; a first cut with a row of tabs was dropped the same day), tells the page around it which page it is showing ({ flowMessenger: "page", page }) so that menu follows a link clicked in here, keeps nothing in browser
+  storage, hides the clinic picker / Add a clinic / Sign out, and gets its sign-in from the page
+  around it by postMessage ({ flowMessenger: "pass" } → { flowMessengerPass }), asked again every
+  second until answered and again on a 401. The pass (`src/flow-link.js`) is
+  `fl1.<json>.<hmac>` signed with `FLOW_LINK_SECRET` (= Flow Forms' `MESSENGER_LINK_SECRET`, 32+
+  characters; unset = no pass ever works) naming Flow Forms' clinic id: "ui" passes (an hour) come
+  from the browser, "srv" passes (a minute) from Flow Forms' server. In `api/clinics.js` a ui pass
+  is pinned to the ONE clinic whose `clinics.flow_clinic_id` matches, whatever id the request
+  carries, and can't create clinics; `flow-link` (srv only) makes sure that clinic exists: a key
+  print first, the Cliniko key only when needed, an unlinked clinic with the same key adopted, a new
+  one in test mode. The admin password still sees every clinic at the plain address.
+  `vercel.json`: `/` may be framed only by https://app.flowforms.nz (frame-ancestors; a second
+  Flow Forms address needs adding there), every other path keeps X-Frame-Options DENY.
+  `FLOW_APP_URL` (default https://app.flowforms.nz) is the only origin a pass is taken from once
+  the app has loaded. Clinic logins of Messenger's own are no longer the plan: Flow Forms is the
+  login. Billing for the add-on is not built.
 - Next: own-domain sending via Resend's domains API, clinic logins, billing.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
