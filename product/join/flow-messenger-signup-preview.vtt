@@ -1,37 +1,34 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.720
-Enter your work email, then type the one-time code from
+00:00:00.100 --> 00:00:01.460
+Here’s the proposed signup.
+
+00:00:01.700 --> 00:00:04.260
+You’d start with your work email and enter the code from
 your inbox.
 
-00:00:03.400 --> 00:00:05.320
-Set up an authenticator app like Authy.
+00:00:04.933 --> 00:00:07.813
+Next you’d set up an authenticator app, like Authy.
 
-00:00:05.540 --> 00:00:08.500
-Scan the QR on your device and enter the current six-
-digit code.
+00:00:08.053 --> 00:00:11.093
+Scan the QR code and enter the six digits from the app.
 
-00:00:09.200 --> 00:00:10.960
-Paste in your Cliniko API key.
+00:00:11.767 --> 00:00:13.127
+Then connect Cliniko.
 
-00:00:11.180 --> 00:00:15.340
-Flow Messenger loads the locations and practitioners
-that the key can access.
+00:00:13.367 --> 00:00:17.948
+Paste in your API key and load the locations and
+practitioners that key can see.
 
-00:00:19.500 --> 00:00:21.740
-Check which clinics and practitioners have loaded.
+00:00:18.600 --> 00:00:22.120
+Check your clinic details and add the address you want
+patient replies to go to.
 
-00:00:21.960 --> 00:00:26.200
-Set the clinic reply address so patient replies go back
-to reception.
+00:00:22.850 --> 00:00:26.770
+You’d start in Test mode during the trial, so you can
+send an example to yourself first.
 
-00:00:30.300 --> 00:00:31.660
-Your trial starts in Test mode.
-
-00:00:31.880 --> 00:00:33.400
-Send yourself an example first.
-
-00:00:33.620 --> 00:00:37.460
-You can choose a paid plan in Stripe if you want to
-keep using Flow Messenger after the trial.
+00:00:27.010 --> 00:00:30.504
+If you decide to keep using it, you can choose a paid
+plan.
 
