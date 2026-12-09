@@ -1,18 +1,17 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.800
-The clinic cancels Jamie’s upcoming appointment in
+00:00:00.100 --> 00:00:03.540
+If Jamie calls to cancel, just cancel the appointment in
 Cliniko.
 
-00:00:03.020 --> 00:00:06.460
-Flow Messenger checks for that change and applies the
-enabled Cancellation rule.
+00:00:03.780 --> 00:00:07.540
+Flow Messenger picks up that change when the
+cancellation email is switched on.
 
-00:00:09.000 --> 00:00:12.920
-Jamie receives a cancellation email if the rule still
-applies at send time.
+00:00:08.267 --> 00:00:09.707
+Here’s the email Jamie gets.
 
-00:00:13.140 --> 00:00:16.823
-Choose a delay and, if you want, skip the email when
-they have already rebooked.
+00:00:09.947 --> 00:00:13.227
+They can tap Book again, or reply if they need a hand
+finding a new time.
 
