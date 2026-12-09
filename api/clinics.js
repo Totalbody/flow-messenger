@@ -20,6 +20,7 @@ import { looksLikeFlowPass, readFlowPass, keyPrint, flowOrigin } from "../src/fl
 import { GENDERS, MONTHS, marketingAgeBands, choiceFields, startScan, stepScan, scanProgress, scanResult, typesFor, describeAudience } from "../src/marketing-audience.js";
 import { startCopy, stopCopy, stepCopy, copyStatus } from "../src/patient-sync.js";
 import { countNewsletter, queueNewsletter, stopNewsletter, newsletterHistory, NEWS } from "../src/newsletter.js";
+import { senderInfo } from "../src/send.js";
 
 const MAX_IMAGE = 1_500_000;
 
@@ -323,7 +324,7 @@ export default async function handler(req, res) {
           meta: {
             triggers: TRIGGERS, tags: TAGS, receiptTags: RECEIPT_TAGS, blockTypes: BLOCK_TYPES, builtins: BUILTINS, reasons: REASONS,
             fonts: Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, { label: v.label, stack: v.stack, google: !!v.g }])),
-            dryRun: process.env.MESSENGER_DRY_RUN === "1", fromEmail: process.env.FROM_EMAIL || "", appUrl: appUrl(req),
+            dryRun: process.env.MESSENGER_DRY_RUN === "1", ...senderInfo(), appUrl: appUrl(req),
             webhook: !!process.env.RESEND_WEBHOOK_SECRET,
             audience: { ages: Object.keys(marketingAgeBands), genders: GENDERS, months: MONTHS },
             ...(flow ? { flow: { origin: flowOrigin() } } : {}),

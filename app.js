@@ -451,7 +451,8 @@ function sentHtml() {
     const progress = [`${nfmt(n.sent)} of ${nfmt(n.total)} sent`, n.pending ? `${nfmt(n.pending)} still to go` : "", n.skipped ? `${nfmt(n.skipped)} left out` : "", n.failed ? `${nfmt(n.failed)} failed` : ""].filter(Boolean).join(" · ");
     const stats = n.sent ? [`<span><b>${pct(n.opened, n.sent)}</b> opened</span>`, `<span><b>${nfmt(n.clicked)}</b> clicked</span>`, `<span><b>${nfmt(n.unsubscribed)}</b> unsubscribed</span>`, n.bounced ? `<span><b>${nfmt(n.bounced)}</b> bounced</span>` : "", n.complained ? `<span><b>${nfmt(n.complained)}</b> marked as spam</span>` : ""].filter(Boolean).join("") : "";
     return `<div class="li news-sent"><div class="t"><b>${esc(n.name || n.subject)}</b> ${pill}<div>${esc(n.subject)}</div>
-        <div>${esc(when(n.created_at))} · ${esc(n.summary || "Everyone who takes marketing emails")}</div>
+        <div>${esc(when(n.created_at))} · ${esc(n.summary || "Everyone who takes marketing emails")}${n.from_email ? ` · from ${esc(n.from_email)}` : ""}</div>
+        ${n.from_note ? `<div class="warnline">${esc(n.from_note)}</div>` : ""}
         <div>${progress}${n.status === "stopped" && n.reason ? ` · ${esc(n.reason)}` : ""}</div>
         ${n.status === "sending" ? `<div class="bar news-bar"><i style="width:${pct(n.sent + n.skipped + n.failed, n.total)}"></i></div>` : ""}
         ${stats ? `<div class="news-stats">${stats}</div>` : ""}</div>
@@ -1011,7 +1012,7 @@ function drawSettings() {
       <label class="f"><span>Test address</span><input type="email" data-o="set" data-k="testEmail" value="${esc(s.testEmail)}" placeholder="you@yourclinic.co.nz"></label>
       <div class="grid2"><label class="f"><span>From name <em>blank = clinic name</em></span><input data-o="set" data-k="sender.fromName" value="${esc(s.sender.fromName)}" maxlength="80"></label>
       <label class="f"><span>Replies go to</span><input type="email" data-o="set" data-k="sender.replyTo" value="${esc(s.sender.replyTo)}" placeholder="reception@yourclinic.co.nz"></label></div>
-      <p class="hint">Emails are sent from <b>${esc(m.fromEmail || "the sending address")}</b>. Set “Replies go to” to your reception or shared clinic mailbox. If you leave it blank, replies use the email in Branding, or the sending address if neither is set.</p></div></div>
+      <p class="hint">${m.newsletterOwn ? `Appointment emails are sent from <b>${esc(m.fromEmail)}</b>, newsletters from <b>${esc(m.newsletterFromEmail)}</b>.` : `Emails are sent from <b>${esc(m.fromEmail || "the sending address")}</b>.`} Set “Replies go to” to your reception or shared clinic mailbox. If you leave it blank, replies use the email in Branding, or the sending address if neither is set.</p></div></div>
     <div class="card"><h2>Quiet hours</h2><div class="inline">Don't send between <select data-o="set" data-k="quiet.from" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.from)).join("")}</select> and <select data-o="set" data-k="quiet.to" data-t="int">${Array.from({ length: 24 }, (_, h) => opt(h, hr(h), s.quiet.to)).join("")}</select></div>
       <p class="hint" style="margin-top:8px">Clinic time (${esc(tz())}). Anything due overnight waits for the morning.</p></div>
     <div class="card"><h2>Locations</h2>${L?.locations?.length ? `<div class="stack">${L.locations.map((l) => `<div class="locrow"><div class="lochead"><b>${esc(l.name)}</b> <span class="muted small">${esc(l.address)}</span></div><div class="grid2">
@@ -1028,6 +1029,9 @@ function drawSettings() {
     <div class="card"><h2>Set-up checks</h2><div class="ok-list">
       ${check(Boolean(L && !L.error), "Cliniko", L?.error ? esc(L.error) : L ? "Connected. Clinic details loaded." : "Checking the connection…")}
       ${check(!!m.fromEmail, "Sending address", m.fromEmail ? esc(m.fromEmail) : "FROM_EMAIL isn't set.")}
+      ${check(!!m.newsletterOwn, "Newsletter address", m.newsletterOwn ? `Newsletters go from ${esc(m.newsletterFromEmail)}, so their bounces and spam reports can't affect your appointment emails.`
+        : m.newsletterFromBad ? "NEWSLETTER_FROM_EMAIL isn't an email address, so newsletters go from the main sending address."
+        : "Optional: newsletters go from the main sending address. Verify a domain of their own in Resend (e.g. news.yourdomain) and put an address on it in NEWSLETTER_FROM_EMAIL.")}
       ${check(!!m.appUrl, "Opens and clicks", m.appUrl ? `Tracked through ${esc(m.appUrl)}` : "No address to track through.")}
       ${check(m.webhook, "Bounces and spam reports", m.webhook ? "Resend tells us about bounces." : `Optional: add a webhook in Resend to <b>${esc(m.appUrl)}/api/resend</b> and put its signing secret in RESEND_WEBHOOK_SECRET.`)}
       ${check(!m.dryRun, "Really sending", m.dryRun ? "Dry run is on (MESSENGER_DRY_RUN=1) — nothing is emailed." : "Emails are really sent.")}
@@ -1210,7 +1214,7 @@ const ACT = {
       const r = await post("newsletter-count", { draftId: draft.id, names: names() });
       if (!r.ready) { toast("Your patient list is still being copied from Cliniko.", true); return; }
       if (!r.count) { toast("Nobody in this group takes marketing emails.", true); return; }
-      if (!confirm(`Send “${draft.name}” to ${patients(r.count)} now?\n\nSubject: ${draft.content.subject}\nFor: ${r.summary}\n\nIt goes out over the next few minutes. You can stop it while it's sending, but an email that has gone can't be taken back.`)) return;
+      if (!confirm(`Send “${draft.name}” to ${patients(r.count)} now?\n\nSubject: ${draft.content.subject}\nFor: ${r.summary}${S.meta.newsletterFromEmail ? `\nFrom: ${S.meta.newsletterFromEmail}` : ""}\n\nIt goes out over the next few minutes. You can stop it while it's sending, but an email that has gone can't be taken back.`)) return;
       let body = { draftId: draft.id, expect: r.count };
       for (let i = 0; i < 3; i++) {
         try {
@@ -1307,7 +1311,7 @@ const ACT = {
   },
   async testsend(el) {
     el.disabled = true;
-    try { const d = await post("test-send", { rule: S.edit, settings: { brand: clinic().settings.brand } }); toast(d.dryRun ? `Dry run: a test to ${d.to} was logged, not emailed` : `Test sent to ${d.to}`); }
+    try { const d = await post("test-send", { rule: S.edit, settings: { brand: clinic().settings.brand } }); toast(d.dryRun ? `Dry run: a test to ${d.to} was logged, not emailed` : d.fromNote ? `Test sent to ${d.to}, but ${d.fromNote}` : `Test sent to ${d.to}`, !!d.fromNote); }
     catch (er) { fail(er); }
     el.disabled = false;
   },

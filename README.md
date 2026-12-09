@@ -52,6 +52,10 @@ sent, opened and clicked.
      links. Never change it later.
    - `RESEND_API_KEY` and `FROM_EMAIL` (e.g. `messages@yourdomain`, a domain verified in Resend).
      Each email goes out as "<Clinic name> <FROM_EMAIL>".
+   - optional `NEWSLETTER_FROM_EMAIL` (e.g. `news@news.yourdomain`) — newsletters go out from
+     this address, so a complaint about a newsletter can't hurt the domain that sends reminders
+     and receipts. Verify its domain in Resend first. Unset (or refused by Resend), newsletters
+     use `FROM_EMAIL` and the Sent list says so. Same Resend account and API, same price.
    - optional `MESSENGER_DRY_RUN=1` to record sends without emailing anyone
    - optional `APP_URL` — the public address for tracking, pictures and unsubscribe links.
      Unset, the project's production address is used (`VERCEL_PROJECT_PRODUCTION_URL`), which

@@ -388,3 +388,4 @@ body.embed .gate{min-height:60vh;background:transparent}
 .news-what[open]>summary{margin-bottom:8px}
 .news-draft .inline,.news-sent .inline{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:640px){.news-draft,.news-sent{flex-wrap:wrap}.news-draft .t,.news-sent .t{flex-basis:100%}.news-n{text-align:left}}
+.news-sent .warnline{color:var(--warn);font-size:12.5px;margin-top:2px}

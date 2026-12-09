@@ -252,11 +252,33 @@
   NOT BUILT: a band allowance per send (pricing says marketing is what limits would hold back),
   writing an unsubscribe back to Cliniko's marketing tick, importing a Mailchimp list (only Cliniko
   patients who ticked marketing are reachable, which may be far fewer than her Mailchimp list),
-  sending from the clinic's own domain (still the shared FROM_EMAIL), SMS (next). Checked on
+  sending from each clinic's own domain (newsletters have their own address, next entry, but it is
+  Flow's, not the clinic's), SMS (next). Checked on
   local Postgres with a stand-in Cliniko: SQL count equal to the old live scan over 19 groups, the
   copy read/streams/refresh, the send queue and batches (scratch suites, not committed) and a
   Playwright walk of the page, editor and Activity at desktop and phone width (22 checks).
-- Next: SMS (two-way, unpaid-invoice reminders), own-domain sending via Resend's domains API, billing limits.
+- Newsletters send from their own address (owner, 9 Dec: "so we could still be on just the
+  transactional email prices rather than the marketing ones using this way right?" … "yes for now").
+  `NEWSLETTER_FROM_EMAIL` (optional env, e.g. news@news.flowforms.nz, a domain verified in Resend):
+  newsletters and a newsletter draft's "Send me a test" go from it; reminders, receipts, birthdays
+  and feedback stay on `FROM_EMAIL`. Why: a complaint or bounce run on a newsletter then lands on a
+  domain of its own and can't drag down the one that carries appointment emails. SAME Resend account,
+  same `/emails` and `/emails/batch` API, so it is billed as ordinary sending (Resend's API plans),
+  not as Resend's marketing "Broadcasts" product. That holds only while Resend prices by API use;
+  the rules still apply either way (consent, one-click unsubscribe, low bounces and complaints).
+  FALLBACK (src/send.js `newsletterAddress` / `senderRefused`): unset, not an email address, or
+  refused by Resend (403/422 naming the domain or the `from` field) → the run switches to
+  `FROM_EMAIL` for the rest of that newsletter and retries the batch, `newsletters.from_email` /
+  `from_note` record what it went from and why (the Sent list shows "from …" and the reason in warn
+  colour), a `console.warn` names the refused address. A recipient refused (`to`, 422) is NOT read as
+  a sender refusal. "Send me a test" falls back the same way and says so in its toast and Activity.
+  Settings → set-up checks gained "Newsletter address" (own address set / not an email address /
+  optional), the send confirm names the From address. PRICING (owner, 9 Dec: "pricing of this
+  (proposed pricing 0 NOT SET YET"): newsletters cost nothing extra for now and nothing here counts
+  or bills them; the add-on price is not decided. Tests: test/send.test.js (3); end to end on local
+  Postgres with a stub Resend (scratch, 20 checks: unset / own accepted / own refused mid-run with
+  a bad recipient in the same batch / test sends from both addresses).
+- Next: SMS (two-way, unpaid-invoice reminders), each clinic's own domain via Resend's domains API, newsletter pricing (not set), billing limits.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
   at desktop and phone width.

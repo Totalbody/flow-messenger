@@ -1,14 +1,37 @@
 // Send through Resend, from the shared address under the clinic's name.
 // MESSENGER_DRY_RUN=1 renders and logs everything but sends nothing.
 // attachments: [{ filename, content (base64) }], e.g. a receipt's PDF.
-function from(fromName) {
-  const addr = process.env.FROM_EMAIL;
+//
+// Two sending addresses (owner, 9 Dec): FROM_EMAIL for appointment emails, receipts, birthdays and
+// feedback, and NEWSLETTER_FROM_EMAIL for newsletters, on a domain of its own (e.g.
+// news@news.flowforms.nz). Mail providers keep a reputation per sending domain, so a newsletter's
+// bounces and spam reports land on that domain and never on the one reminders come from. Unset (or
+// not an email address) = newsletters use FROM_EMAIL, as they did before. Same Resend account and
+// API either way, so newsletters stay on Resend's transactional (per email) pricing.
+const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
+export const mainAddress = () => String(process.env.FROM_EMAIL || "").trim();
+export function newsletterAddress() {
+  const own = String(process.env.NEWSLETTER_FROM_EMAIL || "").trim();
+  return EMAIL_RE.test(own) ? own : mainAddress();
+}
+// What Settings shows: the address newsletters use, whether it is their own, and whether
+// NEWSLETTER_FROM_EMAIL is set to something that isn't an email address.
+export function senderInfo() {
+  const raw = String(process.env.NEWSLETTER_FROM_EMAIL || "").trim(), main = mainAddress(), news = newsletterAddress();
+  return { fromEmail: main, newsletterFromEmail: news, newsletterOwn: !!news && news.toLowerCase() !== main.toLowerCase(), newsletterFromBad: !!raw && !EMAIL_RE.test(raw) };
+}
+// Resend refusing the FROM address itself (its domain not verified yet, or a malformed address),
+// as opposed to one of the recipients: 403/422 with words about the domain or the from field.
+export const senderRefused = (e) => (e?.status === 403 || e?.status === 422) && /not verified|verify (a|your) domain|`from`|from field/i.test(String(e?.message || ""));
+
+function from(fromName, fromEmail) {
+  const addr = fromEmail || mainAddress();
   if (!addr) throw new Error("FROM_EMAIL not set");
   const name = String(fromName || "").replace(/["<>\r\n]/g, "").trim();
   return name ? `"${name}" <${addr}>` : addr;
 }
-const body = ({ to, subject, html, text, fromName, replyTo, headers, attachments }) => ({
-  from: from(fromName), to: [to], subject, html, text,
+const body = ({ to, subject, html, text, fromName, fromEmail, replyTo, headers, attachments }) => ({
+  from: from(fromName, fromEmail), to: [to], subject, html, text,
   ...(replyTo ? { reply_to: replyTo } : {}),
   ...(headers ? { headers } : {}),
   ...(attachments?.length ? { attachments } : {}),

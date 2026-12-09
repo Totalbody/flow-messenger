@@ -128,6 +128,8 @@ CREATE TABLE IF NOT EXISTS newsletters (
   created_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS newsletters_clinic ON newsletters (clinic_id, created_at);
+-- The address it really went from, and why when that wasn't the newsletter address (src/send.js).
+ALTER TABLE newsletters ADD COLUMN IF NOT EXISTS from_email text, ADD COLUMN IF NOT EXISTS from_note text;
 ALTER TABLE queue ADD COLUMN IF NOT EXISTS newsletter_id bigint REFERENCES newsletters(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS queue_due_msg ON queue (send_at) WHERE status = 'pending' AND newsletter_id IS NULL;
 CREATE INDEX IF NOT EXISTS queue_news ON queue (newsletter_id, id) WHERE status = 'pending' AND newsletter_id IS NOT NULL;

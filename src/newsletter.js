@@ -13,7 +13,7 @@ import { client } from "./cliniko.js";
 import { settingsOf } from "./settings.js";
 import { appUrl } from "./track.js";
 import { composeEmail } from "./compose.js";
-import { sendBatch, sendEmail, BATCH_MAX } from "./send.js";
+import { sendBatch, sendEmail, BATCH_MAX, mainAddress, newsletterAddress, senderRefused } from "./send.js";
 import { compileAudience, typesFor, describeAudience } from "./marketing-audience.js";
 import { copyStatus } from "./patient-sync.js";
 
@@ -156,7 +156,7 @@ export async function stopNewsletter(clinicId, id, reason = "Stopped") {
 // The clinic's newsletters, newest first, each with how far it got and what came back.
 export async function newsletterHistory(clinicId, limit = 20) {
   const { rows } = await db().query(
-    `SELECT n.id, n.draft_id, n.name, n.subject, n.summary, n.total, n.status, n.reason, n.created_at, n.finished_at, c.*
+    `SELECT n.id, n.draft_id, n.name, n.subject, n.summary, n.total, n.status, n.reason, n.from_email, n.from_note, n.created_at, n.finished_at, c.*
        FROM newsletters n
        LEFT JOIN LATERAL (SELECT count(*) FILTER (WHERE status='sent')::int sent, count(*) FILTER (WHERE status='pending')::int pending,
             count(*) FILTER (WHERE status='skipped')::int skipped, count(*) FILTER (WHERE status='failed')::int failed,
@@ -176,6 +176,11 @@ const passing = (e) => !e.status || e.status === 429 || e.status >= 500; // busy
 export async function sendNewsletters({ budgetMs = 60_000, app = appUrl(), now: at, perRun = NEWS.perRun, pauseMs = NEWS.pauseMs } = {}) {
   const started = Date.now();
   let sent = 0, failed = 0, skipped = 0;
+  // Newsletters go from their own address when one is set (src/send.js). If Resend won't send from
+  // it (its domain isn't verified yet, say), this run uses the main address instead, so the
+  // newsletter still goes, and each newsletter sent that way says so on the Sent list.
+  const main = mainAddress(), own = newsletterAddress();
+  let addr = own, fellBack = null;
   const { rows: list } = await db().query(
     `SELECT n.id, n.rule, n.clinic_id, c.name clinic_name, c.settings clinic_settings, c.timezone, c.active
        FROM newsletters n JOIN clinics c ON c.id = n.clinic_id WHERE n.status='sending' ORDER BY n.created_at`);
@@ -211,7 +216,7 @@ export async function sendNewsletters({ budgetMs = 60_000, app = appUrl(), now: 
         try {
           const m = composeEmail({ rowId: r.id, rule: news.rule, data: { tz: news.timezone, ...r.data }, s, clinicName: news.clinic_name, toPatient: email, now, app });
           if (m.test) throw new Error("test mode");
-          mails.push({ to: m.to, subject: m.subject, html: m.html, text: m.text, headers: m.headers, fromName: m.fromName, replyTo: m.replyTo });
+          mails.push({ to: m.to, subject: m.subject, html: m.html, text: m.text, headers: m.headers, fromName: m.fromName, fromEmail: addr, replyTo: m.replyTo });
           meta.push({ id: r.id, subject: m.subject, attempts: r.attempts });
         } catch (e) { skips.push([r.id, `couldn't build the email: ${String(e.message).slice(0, 120)}`]); }
       }
@@ -222,9 +227,18 @@ export async function sendNewsletters({ budgetMs = 60_000, app = appUrl(), now: 
       }
       if (mails.length) {
         const dry = process.env.MESSENGER_DRY_RUN === "1";
-        let ids = null;
-        try { ids = await sendBatch(mails); }
-        catch (e) {
+        let ids = null, err = null;
+        try { ids = await sendBatch(mails); } catch (e) { err = e; }
+        if (err && addr !== main && main && senderRefused(err)) {
+          fellBack = `Sent from ${main}: Resend refused ${addr} (${String(err.message).replace(/^Resend \d+: /, "").slice(0, 140)})`;
+          console.warn("newsletter: sending address refused, using the main one", { refused: addr, status: err.status });
+          addr = main;
+          for (const m of mails) m.fromEmail = main;
+          err = null;
+          try { ids = await sendBatch(mails); } catch (e) { err = e; }
+        }
+        if (err) {
+          const e = err;
           if (passing(e)) {
             // Resend is busy or down: these go back in the queue for the next run (or give up after a few tries).
             const back = meta.filter((m) => m.attempts < NEWS.maxAttempts).map((m) => m.id), done = meta.filter((m) => m.attempts >= NEWS.maxAttempts).map((m) => m.id);
@@ -247,6 +261,9 @@ export async function sendNewsletters({ budgetMs = 60_000, app = appUrl(), now: 
         }
         const okRows = meta.map((m, i) => ({ ...m, pid: ids[i] })).filter((m) => m.pid !== undefined);
         if (okRows.length) {
+          // Which address it really went from (and why, when it wasn't its own).
+          await db().query("UPDATE newsletters SET from_email=$2, from_note=$3 WHERE id=$1 AND (from_email IS DISTINCT FROM $2 OR from_note IS DISTINCT FROM $3)",
+            [news.id, addr, addr === own ? null : fellBack]);
           await db().query(
             `UPDATE queue q SET status='sent', sent_at=now(), subject=x.subject, provider_id=x.pid, reason=$4, test=false
                FROM unnest($1::bigint[], $2::text[], $3::text[]) x(id, subject, pid) WHERE q.id = x.id`,

@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS newsletters (
   summary text, total int NOT NULL DEFAULT 0, status text NOT NULL DEFAULT 'sending', reason text,
   created_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz);
 CREATE INDEX IF NOT EXISTS newsletters_clinic ON newsletters (clinic_id, created_at);
+ALTER TABLE newsletters ADD COLUMN IF NOT EXISTS from_email text, ADD COLUMN IF NOT EXISTS from_note text;
 ALTER TABLE queue ADD COLUMN IF NOT EXISTS newsletter_id bigint REFERENCES newsletters(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS queue_due_msg ON queue (send_at) WHERE status = 'pending' AND newsletter_id IS NULL;
 CREATE INDEX IF NOT EXISTS queue_news ON queue (newsletter_id, id) WHERE status = 'pending' AND newsletter_id IS NOT NULL;

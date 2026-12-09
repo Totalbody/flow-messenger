@@ -9,7 +9,7 @@ import { decideAppointment, decideCancelled, decideDna, decideLapsed, decidePaid
 import { receiptFrom, refreshReceipt, currencyFor } from "./receipt.js";
 import { settingsOf, normaliseSettings } from "./settings.js";
 import { localDay, addDays, atLocal, friendly } from "./time.js";
-import { sendEmail } from "./send.js";
+import { sendEmail, mainAddress, newsletterAddress, senderRefused } from "./send.js";
 import { appUrl } from "./track.js";
 import { composeEmail } from "./compose.js";
 import { formLinkFor, formNote } from "./flow-forms.js";
@@ -387,11 +387,21 @@ async function checkBeforeSend(row, rule, api, now) {
 async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app, form = null }) {
   const m = composeEmail({ rowId, rule, data, s, clinicName, toPatient, now, app, form });
   const pdf = rule.trigger === "paid" && rule.options.pdf && data.receipt ? await receiptFile(m.full, s.brand, clinicName) : null;
-  const res = await sendEmail({ to: m.to, subject: m.subject, html: m.html, text: m.text, headers: m.headers, attachments: pdf?.file ? [pdf.file] : undefined,
-    fromName: m.fromName, replyTo: m.replyTo });
+  // A newsletter draft's test goes from the newsletter address, as the real one will. If Resend
+  // won't send from it yet, it goes from the main address (as a real send would) and says why.
+  const mail = { to: m.to, subject: m.subject, html: m.html, text: m.text, headers: m.headers, attachments: pdf?.file ? [pdf.file] : undefined,
+    fromName: m.fromName, replyTo: m.replyTo };
+  const own = rule.trigger === "campaign" ? newsletterAddress() : mainAddress();
+  let res, fromNote = "";
+  try { res = await sendEmail({ ...mail, fromEmail: own }); }
+  catch (e) {
+    if (own === mainAddress() || !senderRefused(e)) throw e;
+    res = await sendEmail({ ...mail, fromEmail: mainAddress() });
+    fromNote = `sent from ${mainAddress()}: Resend refused ${own} (${String(e.message).replace(/^Resend \d+: /, "").slice(0, 140)})`;
+  }
   const dry = process.env.MESSENGER_DRY_RUN === "1";
-  const note = [dry ? `dry run: not really emailed (would go to ${m.to})` : m.test ? `test mode, sent to ${m.to}` : "", pdf?.error ? `sent without the PDF (${pdf.error})` : "", formNote(form)].filter(Boolean).join("; ");
-  return { subject: m.subject, providerId: res.id || null, test: m.test, to: m.to, reason: note || null };
+  const note = [dry ? `dry run: not really emailed (would go to ${m.to})` : m.test ? `test mode, sent to ${m.to}` : "", pdf?.error ? `sent without the PDF (${pdf.error})` : "", formNote(form), fromNote].filter(Boolean).join("; ");
+  return { subject: m.subject, providerId: res.id || null, test: m.test, to: m.to, reason: note || null, from: fromNote ? mainAddress() : own, fromNote };
 }
 
 // The clinic's logo for the PDF, if it's an uploaded PNG or JPEG.
@@ -472,7 +482,7 @@ export async function sendTest({ clinic, rule, settings, data, app }) {
     const form = rule.content?.blocks?.some((b) => b.t === "form") && clinic.flow_clinic_id ? await formLinkFor({ flowClinicId: clinic.flow_clinic_id, test: true }) : null;
     const out = await deliver({ rowId: row.id, rule, data, s, clinicName: clinic.name, toPatient: null, now: new Date(), app, form });
     await db().query("UPDATE queue SET status='sent', sent_at=now(), subject=$2, provider_id=$3, reason=$4 WHERE id=$1", [row.id, out.subject, out.providerId, out.reason || "test send"]);
-    return { to: out.to, subject: out.subject, dryRun: process.env.MESSENGER_DRY_RUN === "1" };
+    return { to: out.to, subject: out.subject, from: out.from, fromNote: out.fromNote || "", dryRun: process.env.MESSENGER_DRY_RUN === "1" };
   } catch (e) {
     await db().query("UPDATE queue SET status='failed', reason=$2 WHERE id=$1", [row.id, String(e.message).slice(0, 300)]);
     throw e;
