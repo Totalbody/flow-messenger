@@ -38,7 +38,7 @@ export async function suppress(clinicId, email, scope, reason) {
 
 export async function rowById(id) {
   const { rows: [row] } = await db().query(
-    "SELECT q.id, q.clinic_id, q.kind, q.to_email, q.test, q.status, q.unsubscribed_at, c.name AS clinic_name, c.settings FROM queue q JOIN clinics c ON c.id=q.clinic_id WHERE q.id=$1", [id]);
+    "SELECT q.id, q.clinic_id, q.kind, q.trigger, q.newsletter_id, q.to_email, q.test, q.status, q.unsubscribed_at, c.name AS clinic_name, c.settings FROM queue q JOIN clinics c ON c.id=q.clinic_id WHERE q.id=$1", [id]);
   return row || null;
 }
 

@@ -377,3 +377,14 @@ body.embed .gate{min-height:60vh;background:transparent}
 .fb:first-child{border-top:0}.fbs{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;color:#fff;font-weight:700;font-size:17px}
 .fbc{margin:8px 0 0;white-space:pre-wrap;line-height:1.55}.fbd{text-align:right;white-space:nowrap}
 @media (max-width:640px){.fb{grid-template-columns:40px 1fr}.fbd{grid-column:2;text-align:left}}
+/* Newsletters (9 Dec): the patient list Messenger keeps, drafts with their count, and what was sent. */
+.news-bar{max-width:420px;margin-top:10px}
+.news-why{margin:-4px 0 12px;font-size:13.5px;color:var(--muted)}
+.news-n{font-size:13.5px;color:var(--muted);white-space:nowrap;text-align:right}.news-n b{color:var(--ink);font-size:15px;font-weight:650}
+.news-stats{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px;font-size:13px;color:var(--muted)}.news-stats b{color:var(--ink);font-weight:650}
+.news-what{margin-top:12px;border-top:1px solid var(--rule);padding-top:10px}
+.news-what>summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--muted)}
+.news-what>summary:hover{color:var(--ink)}
+.news-what[open]>summary{margin-bottom:8px}
+.news-draft .inline,.news-sent .inline{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:640px){.news-draft,.news-sent{flex-wrap:wrap}.news-draft .t,.news-sent .t{flex-basis:100%}.news-n{text-align:left}}

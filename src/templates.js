@@ -236,7 +236,9 @@ ${facts ? `<p style="margin:14px 0 0;font:13px/1.7 ${bf};color:${ink}">${facts}<
   const contact = [brand.showName !== false || !(logo || darkLogo) ? `<b style="color:${ink}">${name}</b>` : "", esc(brand.address), esc(vals.phone),
     brand.website ? `<a href="${esc(link(brand.website))}" style="color:${muted}">${esc(brand.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : ""].filter(Boolean).join(" &middot; ");
   const note = brand.footerNote ? `<p style="margin:8px 0 0">${esc(fillPlain(brand.footerNote, vals)).replace(/\n/g, "<br>")}</p>` : "";
-  const why = opt.reason || (["lapsed", "birthday", "after"].includes(rule.trigger) ? `You're receiving this because you've visited ${vals.clinic}.`
+  // A newsletter goes to patients who said yes to marketing emails in Cliniko, not to a booking (9 Dec).
+  const why = opt.reason || (rule.trigger === "campaign" ? `You're receiving this because you agreed to hear from ${vals.clinic}.`
+    : ["lapsed", "birthday", "after"].includes(rule.trigger) ? `You're receiving this because you've visited ${vals.clinic}.`
     : rule.trigger === "paid" ? `You're receiving this because you made a payment to ${vals.clinic}.`
     : ["cancelled", "dna"].includes(rule.trigger) ? `You're receiving this because you had an appointment booked with ${vals.clinic}.`
     : `You're receiving this because you have an appointment with ${vals.clinic}.`);

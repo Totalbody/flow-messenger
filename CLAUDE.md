@@ -142,7 +142,8 @@
   stay). Recalls are the built-in "Haven't seen you in a while" (`lapsed`) message on Messages.
   Before turning it back on: the live count was too slow for a big clinic and the groups weren't
   what she wanted; ask what criteria she needs first. A newsletter to current patients needs
-  SENDING built (with a cap per send), which doesn't exist.
+  SENDING built (with a cap per send), which doesn't exist. SUPERSEDED 9 Dec: it is back as
+  Newsletters (next entry), counted from Messenger's own patient copy and with sending built.
 - Inside Flow Forms (owner, 8 Dec: "add flow messenger into flow forms … option b same page? Same
   login etc"). Flow Forms' staff app has a Messenger page that frames this admin app
   (`/?embed=1`): `EMBED` in `app.js` shows NO menu at all (Flow Forms' own menu has Messages and Activity and opens each page as `/?embed=1#/<page>`; a first cut with a row of tabs was dropped the same day), tells the page around it which page it is showing ({ flowMessenger: "page", page }) so that menu follows a link clicked in here, keeps nothing in browser
@@ -210,7 +211,52 @@
   the Harbour look (scratch script, not committed).
 - Switching sending on starts clean (owner, 9 Dec: "when we merge messenger into form the email message just started sending test emails why was that? If I turn on the emails again … will it start randomly firing off?"). The 45 test emails came from the first check catching up: the day's pass reads the coming visits, and a reminder whose time had already passed (or a thank-you within 12 hours) was sent at once. Now, when sending goes from off to on (Settings' "Sending is on", or Flow Forms' flow-hold letting go), `clinics.sending_since` and `checked_at` are set to now: nothing that changed while it was off is read, and no email whose own time is before `sending_since` is sent late (`beforeStart` in src/triggers.js: reminders, thank-yous, recalls, cancellations, receipts, birthdays). Emails still to come are queued for their normal times. Saving Settings while already on changes nothing. Clinics that were never switched off (sending_since null) work as before. Tests in test/restart.test.js.
 - The patient's own form link (owner, 9 Dec: "will messenger be able to have the patient id linked in there so the forms are pre filled a bit?" … "yes build it"; her tbp-cliniko-proxy emails already did this). Block `form` (`FORM_DEFAULTS` in src/messages.js: lead words, button words, a "just for you" note, `url` = a plain form address to fall back on, `skipDone`), offered in the editor only for `FORM_TRIGGERS` (booked, before); the built-in welcome now ends with one (a clinic's saved welcome keeps its own blocks: add it there). As the email goes (`sendDue`), a clinic linked to Flow Forms (`flow_clinic_id`) asks Flow Forms for the link (`formLinkFor` in src/flow-forms.js: POST `FLOW_APP_URL/api/messenger/form-link` with a one-minute pass of kind "msg", which `readFlowPass` here never accepts, and Flow Forms takes only that kind). Answers: `{url, own}` (own = `?t=` token: the form for that visit, filled in from Cliniko, filed onto the patient, until the day after the visit), `{skip}` (already filled in, or a regular before the form's start date: no button), `{none}` (Forms off, no form, can't reach: the fallback address, else no button). The email always goes. Test mode (and "Send me a test") asks with `test`, so the form's plain address comes back and nobody's details. The patient's own link is put in as it is, never through click tracking, and is never stored here (only the email has it; queue data is saved without it); Activity says "with their own form link" / "form button left out: they've already filled it in" / "no form button (…)" (`formNote`). The preview shows the button with a made-up link when the clinic is on Flow Forms. Tests in test/form-link.test.js; checked end to end with Flow Forms' real route (17 checks, scratch rig).
-- Next: own-domain sending via Resend's domains API, clinic logins, billing.
+- Newsletters (owner, 9 Dec, for Ralf at City Osteopaths replacing Mailchimp: "it looked through
+  the database 27K and that took a while … whats your thoughts on how to sort this to make it work
+  faster … lets work on the email part first"). Marketing is back as **Newsletters** (`#/newsletters`;
+  `#/marketing` redirects there, drafts keep their ids, `MARKETING` is gone from `app.js`).
+  WHY IT IS FAST NOW: Messenger keeps its OWN copy of a clinic's patients and visits in its own Neon
+  (`patients`, `visits`, `patient_sync`; `src/patient-sync.js`), so a group is one SQL query
+  (`audienceWhere` in `src/newsletter.js`, the same rules `patientMatches` applied to the live scan)
+  answering in milliseconds. NOT Recoup's database: not every clinic has Recoup, and a product
+  reading another product's patient records is a privacy line, so Messenger copies from Cliniko itself.
+  THE COPY, opt-in per clinic ("Copy my patient list" on Newsletters): first every patient, then visits
+  of the last 25 months and ones booked ahead (`COPY.visitMonths`), in steps under Cliniko's limit
+  (`COPY.perMinute` 90, 4 side by side, a lease so two runs never read at once); the page steps the
+  first read while open, the cron carries on. Then five small streams on the 5-minute cron (changed /
+  archived patients; changed / cancelled / deleted visits) and a full re-read weekly (`refreshDays` 7)
+  for what Cliniko hides from them. ONLY what a group needs: names, email, the marketing yes/no,
+  DOB, gender, suburb/city/postcode words (never the street), concession, ticked custom choices;
+  type/practitioner/location per visit. "Stop keeping a copy" empties it (refused while a
+  newsletter is sending) and it goes with the clinic (cascade).
+  COUNT (`newsletter-count`, the draft as on screen) = distinct addresses with marketing yes, an
+  email, not archived, not on our suppression list, in the group; the editor's Audience tab counts by
+  itself as the group changes, and each draft on Newsletters shows its count.
+  SEND (`newsletter-send`, Send button, asks first naming the count): refused in test mode, while
+  sending is off, with no subject, before the copy is ready, while another newsletter is sending,
+  over `NEWS.maxAudience` 50,000, and when the group changed since the count (`expect`, 409
+  `changed`); the same draft within `againHours` 24 asks again. It writes a `newsletters` row
+  (the draft as it was) and ONE queue row per address (`newsletter_id`, ref `n<id>@<email>`, a
+  shared family address gets it once), then `sendNewsletters` (cron, after the appointment emails)
+  sends batches of `BATCH_MAX` 100 through Resend's batch endpoint (`sendBatch` in src/send.js),
+  `pauseMs` 600 apart, `perRun` 6,000 a run. Just before each batch every address is re-checked:
+  suppressed or no longer taking marketing in the copy → skipped. A busy Resend retries in 2 minutes
+  (`maxAttempts` 5). Stop (`newsletter-stop`) skips what hasn't gone. Every email carries one-click
+  List-Unsubscribe and the footer "you agreed to hear from <clinic>" (`src/templates.js`).
+  `src/compose.js` is the one renderer the engine and newsletters share. Newsletter rows stay out
+  of the everyday Activity log and the Overview figures; "Each email" opens `#/activity/n<id>`.
+  The Sent list shows sent / to go, opened %, clicked, unsubscribed per newsletter.
+  FRAMED IN FLOW FORMS: Newsletters is in Flow Forms' Messenger menu; the frame now follows the
+  hash Messenger posts (`{flowMessenger:"page", page, hash}`), so a link to one draft or one
+  newsletter's emails isn't cut back to the bare page (this also fixed Feedback's "Open it").
+  NOT BUILT: a band allowance per send (pricing says marketing is what limits would hold back),
+  writing an unsubscribe back to Cliniko's marketing tick, importing a Mailchimp list (only Cliniko
+  patients who ticked marketing are reachable, which may be far fewer than her Mailchimp list),
+  sending from the clinic's own domain (still the shared FROM_EMAIL), SMS (next). Checked on
+  local Postgres with a stand-in Cliniko: SQL count equal to the old live scan over 19 groups, the
+  copy read/streams/refresh, the send queue and batches (scratch suites, not committed) and a
+  Playwright walk of the page, editor and Activity at desktop and phone width (22 checks).
+- Next: SMS (two-way, unpaid-invoice reminders), own-domain sending via Resend's domains API, billing limits.
 - Tests: `npm test` (pure). End-to-end checks (scratch only, never committed) run the real handlers
   over local Postgres with a stubbed Cliniko and Resend, plus a Playwright walk of every admin page
   at desktop and phone width.

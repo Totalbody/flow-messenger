@@ -24,7 +24,7 @@ const S = {
   meta: null, clinics: [], cid: null,
   lists: null, assets: null, dash: null, days: Number(keep.get(localStorage, "fm_days")) || 30,
   edit: null, brand: null, set: null, ui: {}, dirty: false, route: "",
-  act: { status: "", kind: "", q: "", rows: [], more: false },
+  act: { status: "", kind: "", q: "", newsletter: "", rows: [], more: false },
   fb: { band: "", rows: [], more: false },
 };
 const clinic = () => S.clinics.find((c) => String(c.id) === String(S.cid)) || null;
@@ -38,6 +38,7 @@ const I = {
   messages: P('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
   branding: P('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.9l-.4-1A1.6 1.6 0 0 1 14.3 16H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>'),
   activity: P('<path d="M3 12h4l3 7 4-14 3 7h4"/>'),
+  newsletters: P('<path d="M4 5h12v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M16 9h4v9a2 2 0 0 1-2 2h-4"/><path d="M8 9h4M8 13h4M8 16h2"/>'),
   settings: P('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
   plus: P('<path d="M12 5v14M5 12h14"/>'), up: P('<path d="m18 15-6-6-6 6"/>'), down: P('<path d="m6 9 6 6 6-6"/>'),
   trash: P('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'), back: P('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
@@ -104,7 +105,7 @@ async function api(action, { method = "GET", params = {}, body } = {}, again = t
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = { error: t.slice(0, 200) || `Error ${r.status}` }; }
   if (r.status === 401) { signOut(j.error || "Please sign in again."); throw new Error("signed out"); }
-  if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+  if (!r.ok) { const e = new Error(j.error || `Error ${r.status}`); e.status = r.status; e.body = j; throw e; }
   return j;
 }
 const post = (action, body = {}) => api(action, { method: "POST", body: { id: S.cid, ...body } });
@@ -162,10 +163,10 @@ async function boot() {
 }
 
 /* ---------- shell + router ---------- */
-// Marketing (drafts and audience groups) is switched off for now (owner, 8 Dec): the page is out
-// of the menu and its address goes to the Overview. The code stays for when it comes back.
-const MARKETING = false;
-const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["marketing", "Marketing"], ["branding", "Branding"], ["activity", "Activity"], ["feedback", "Feedback"], ["settings", "Settings"]].filter(([k]) => MARKETING || k !== "marketing");
+// Newsletters (owner, 9 Dec: "lets work on the email part first"): the marketing drafts, now sent
+// to their group from Messenger's own copy of the clinic's patients. The old Marketing page (switched
+// off 8 Dec because counting a group read the whole of Cliniko) leads here.
+const PAGES = [["overview", "Overview"], ["messages", "Messages"], ["newsletters", "Newsletters"], ["branding", "Branding"], ["activity", "Activity"], ["feedback", "Feedback"], ["settings", "Settings"]];
 function shell() {
   // Framed: Flow Forms' own menu has Messages, Activity and the rest, so there is no menu here.
   if (EMBED) { $("#root").innerHTML = `<div class="shell"><main class="main" id="page"></main></div>`; return; }
@@ -174,7 +175,7 @@ function shell() {
     <aside class="side">
       <div class="brand"><span class="mark">${I.logo}</span><span><b>Flow Messenger</b><small>Patient emails from Cliniko</small></span></div>
       <label class="clinicpick" ${S.clinics.length ? "" : "hidden"}><span>Clinic</span><select data-act="clinic">${S.clinics.map((c) => `<option value="${c.id}"${String(c.id) === String(S.cid) ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
-      <nav class="nav" id="nav" aria-label="App navigation">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${k === "marketing" ? I.send : I[k]}${l}</a>`).join("")}</nav>
+      <nav class="nav" id="nav" aria-label="App navigation">${PAGES.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${I[k]}${l}</a>`).join("")}</nav>
       <div class="grow"></div>
       <div class="foot nav"><a href="#/add" data-nav="add">${I.plus}Add a clinic</a><a href="#" data-act="signout">${I.out}Sign out</a></div>
     </aside>
@@ -195,13 +196,15 @@ function route() {
   }
   S.dirty = false; S.route = h;
   const [page, sub] = h.split("/");
-  if (page === "marketing" && !MARKETING) { location.hash = "#/overview"; return; }
+  if (page === "marketing") { location.hash = "#/newsletters" + (sub ? "/" + sub : ""); return; }
   if (EMBED && (page === "add" || !clinic())) { if (!clinic()) return gate(); location.hash = "#/overview"; return; }
   if (!clinic() && page !== "add") { location.hash = "#/add"; return; }
   setNav(page);
-  // Flow Forms lights up its menu for the page shown here (a link in a banner can change it).
-  if (EMBED) window.parent.postMessage({ flowMessenger: "page", page }, "*");
-  const run = { overview, messages: sub ? () => editor(sub) : messages, marketing: sub ? () => editor(sub, true) : marketing, branding, activity, feedback, settings, add: addClinic }[page] || overview;
+  // Flow Forms lights up its menu for the page shown here (a link in a banner can change it), and
+  // keeps its frame where this is (hash), so a link to one message or one newsletter isn't cut back
+  // to the bare page. Ids only, never anything about a patient.
+  if (EMBED) window.parent.postMessage({ flowMessenger: "page", page, hash: h }, "*");
+  const run = { overview, messages: sub ? () => editor(sub) : messages, newsletters: sub ? () => editor(sub, true) : newsletters, branding, activity: () => activity(sub), feedback, settings, add: addClinic }[page] || overview;
   window.scrollTo(0, 0);
   run();
 }
@@ -357,11 +360,162 @@ async function messages() {
   }
 }
 
-function marketing() {
-  const drafts = clinic().settings.messages.filter((message) => message.trigger === "campaign");
+/* ---------- newsletters ---------- */
+// Owner, 9 Dec (Ralf at City Osteopaths wants to leave Mailchimp): a newsletter or special offer
+// goes to its group straight from here. The group is counted from Messenger's own copy of the
+// clinic's patients (src/patient-sync.js), so a count is one database query rather than a walk
+// through every patient in Cliniko, which is what made the old Marketing page too slow.
+const N = { copy: null, list: [], counts: {}, max: 50000, stepping: false, poll: null };
+const nfmt = (n) => Number(n || 0).toLocaleString("en-NZ");
+const patients = (n) => `${nfmt(n)} ${n === 1 ? "patient" : "patients"}`;
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+function newsletters() {
   const actions = `<button class="ghost" data-act="newcampaign" data-format="offer">${I.plus}Special offer</button><button data-act="newcampaign" data-format="newsletter">${I.plus}Newsletter</button>`;
-  page(pageHead("Marketing", "Create branded newsletters and special offers, choose which patients each one is for, then send a test to your own inbox.", actions)
-    + `<div class="card"><h2>Drafts</h2>${drafts.length ? `<div class="list">${drafts.map((draft) => `<div class="li"><div class="t"><b>${esc(draft.name)}</b><div>${esc(draft.content.subject)}</div><div class="aud-for"><span>For</span> ${esc(draft.summary || "Everyone who takes marketing emails")}</div></div><a class="btn ghost" href="#/marketing/${encodeURIComponent(draft.id)}">Edit</a></div>`).join("")}</div>` : '<p class="empty">No drafts yet. Start with a newsletter or special offer.</p>'}</div>`);
+  page(pageHead("Newsletters", "Send a newsletter or special offer to the patients who take marketing emails.", actions) + banners()
+    + `<div id="news">${N.copy && N.cid === S.cid ? newsHtml() : '<p class="empty">Loading…</p>'}</div>`);
+  loadNews();
+}
+async function loadNews() {
+  const cid = S.cid;
+  try {
+    const d = await api("newsletters", { params: { id: cid } });
+    if (cid !== S.cid) return;
+    if (N.cid !== cid) N.counts = {};
+    Object.assign(N, { cid, copy: d.copy, list: d.newsletters, max: d.max });
+  } catch (e) {
+    if (e.message !== "signed out" && S.route === "newsletters" && $("#news")) $("#news").innerHTML = `<p class="err">${esc(e.message)}</p>`;
+    return;
+  }
+  if (S.route !== "newsletters" || !$("#news")) return;
+  $("#news").innerHTML = newsHtml();
+  if (N.copy.on && !N.copy.ready) stepPatientCopy();
+  if (N.copy.ready) countDrafts();
+  // While one is sending, look again every few seconds.
+  clearTimeout(N.poll);
+  if (N.list.some((n) => n.status === "sending")) N.poll = setTimeout(() => { if (S.route === "newsletters" && !document.hidden) loadNews(); }, 6000);
+}
+const newsHtml = () => `<div class="card" id="news-copy">${copyHtml()}</div>${draftsHtml()}${sentHtml()}`;
+
+function copyHtml() {
+  const k = N.copy || { on: false };
+  const what = `<p class="hint">It keeps each patient's name, email, date of birth, gender, suburb and city, concession type, your own tick-box fields and whether they take marketing emails, plus when and with whom they've had appointments over the last two years. Never their notes. It stays private to this clinic, and turning it off deletes it.</p>`;
+  if (!k.on) return `<h2>Your patient list</h2>
+    <p>To count and send to a group, Messenger keeps its own copy of your patient list from Cliniko. Counting a group then takes a second, however big the clinic.</p>${what}
+    <div class="inline"><button data-act="copystart">${I.refresh}Copy my patient list</button></div>`;
+  const err = k.error ? `<p class="err">Cliniko said: ${esc(k.error)}. It tries again by itself.</p>` : "";
+  if (!k.ready) {
+    const pct = k.total ? Math.min(100, Math.round((k.read / k.total) * 100)) : 0;
+    const of = k.total ? ` of ${nfmt(k.total)}` : "";
+    return `<h2>Your patient list</h2>
+      <p><b>Copying from Cliniko.</b> Step ${k.phase === "visits" ? 2 : 1} of 2: ${k.phase === "visits" ? "appointments" : "patients"}, ${nfmt(k.read)}${of} so far.</p>
+      <div class="bar news-bar"><i style="width:${pct}%"></i></div>${err}
+      <p class="hint">Cliniko lets Messenger read about 9,000 records a minute, so a big clinic's first copy takes a while. Keep this page open to speed it up; it also carries on by itself every few minutes.</p>
+      <div class="inline"><button class="quiet" data-act="copystop">Stop copying</button></div>`;
+  }
+  return `<h2>Your patient list</h2>
+    <p><b>Ready.</b> ${patients(k.patients)}, ${nfmt(k.emails)} with an email address, ${nfmt(k.marketing)} who take marketing emails.</p>${err}
+    <p class="hint">Kept up to date from Cliniko every few minutes${k.updatedAt ? ` (last checked ${esc(when(k.updatedAt))})` : ""}. A patient who stops taking marketing emails in Cliniko is left out from then on.</p>
+    <details class="news-what"><summary>What's in the copy</summary>${what}<div class="inline"><button class="quiet" data-act="copystop">Stop keeping a copy</button></div></details>`;
+}
+
+// Why Send can't be pressed right now (nothing when it can).
+function sendBlock() {
+  const c = clinic(), s = c.settings;
+  if (!N.copy?.ready) return "Once your patient list is copied, each draft shows how many patients it would go to and can be sent.";
+  if (s.mode !== "live") return "Test mode is on, so a newsletter can't go to patients yet. Open a draft and use Send me a test to see it in your inbox.";
+  if (!c.active) return "Sending is switched off for this clinic (Settings → Sending is on).";
+  const busy = N.list.find((n) => n.status === "sending");
+  if (busy) return `“${esc(busy.name || "A newsletter")}” is still sending. Send the next one when it has finished.`;
+  return "";
+}
+function draftCount(id) {
+  if (!N.copy?.ready) return "";
+  const n = N.counts[id];
+  return n == null ? `<span class="muted">Counting…</span>` : n === false ? `<span class="muted">Couldn't count</span>` : patients(n);
+}
+function draftsHtml() {
+  const drafts = clinic().settings.messages.filter((m) => m.trigger === "campaign");
+  const block = sendBlock();
+  return `<div class="card"><h2>Drafts</h2>${block ? `<p class="hint news-why">${block}</p>` : ""}
+    ${drafts.length ? `<div class="list">${drafts.map((d) => `<div class="li news-draft"><div class="t"><b>${esc(d.name)}</b><div>${esc(d.content.subject)}</div><div class="aud-for"><span>For</span> ${esc(d.summary || "Everyone who takes marketing emails")}</div></div>
+      <div class="news-n" data-nc="${esc(d.id)}">${draftCount(d.id)}</div>
+      <div class="inline"><a class="btn ghost" href="#/newsletters/${encodeURIComponent(d.id)}">Edit</a><button data-act="newssend" data-id="${esc(d.id)}"${block ? " disabled" : ""}>${I.send}Send</button></div></div>`).join("")}</div>`
+      : '<p class="empty">No drafts yet. Start with a newsletter or a special offer.</p>'}</div>`;
+}
+function sentHtml() {
+  if (!N.list.length) return "";
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
+  return `<div class="card"><h2>Sent</h2><div class="list">${N.list.map((n) => {
+    const pill = n.status === "sending" ? `<span class="pill pending">Sending</span>` : n.status === "stopped" ? `<span class="pill skipped">Stopped</span>` : `<span class="pill sent">Sent</span>`;
+    const progress = [`${nfmt(n.sent)} of ${nfmt(n.total)} sent`, n.pending ? `${nfmt(n.pending)} still to go` : "", n.skipped ? `${nfmt(n.skipped)} left out` : "", n.failed ? `${nfmt(n.failed)} failed` : ""].filter(Boolean).join(" · ");
+    const stats = n.sent ? [`<span><b>${pct(n.opened, n.sent)}</b> opened</span>`, `<span><b>${nfmt(n.clicked)}</b> clicked</span>`, `<span><b>${nfmt(n.unsubscribed)}</b> unsubscribed</span>`, n.bounced ? `<span><b>${nfmt(n.bounced)}</b> bounced</span>` : "", n.complained ? `<span><b>${nfmt(n.complained)}</b> marked as spam</span>` : ""].filter(Boolean).join("") : "";
+    return `<div class="li news-sent"><div class="t"><b>${esc(n.name || n.subject)}</b> ${pill}<div>${esc(n.subject)}</div>
+        <div>${esc(when(n.created_at))} · ${esc(n.summary || "Everyone who takes marketing emails")}</div>
+        <div>${progress}${n.status === "stopped" && n.reason ? ` · ${esc(n.reason)}` : ""}</div>
+        ${n.status === "sending" ? `<div class="bar news-bar"><i style="width:${pct(n.sent + n.skipped + n.failed, n.total)}"></i></div>` : ""}
+        ${stats ? `<div class="news-stats">${stats}</div>` : ""}</div>
+      <div class="inline">${n.status === "sending" ? `<button class="danger" data-act="newsstop" data-id="${esc(n.id)}">${I.stop}Stop</button>` : ""}<a class="btn ghost" href="#/activity/n${esc(n.id)}">Each email</a></div></div>`;
+  }).join("")}</div><p class="hint">Opened is the share of sent emails opened (some mail apps open every email they receive, so treat it as a guide).</p></div>`;
+}
+
+// The first copy, stepped along while this page is open (the cron carries it on when it isn't).
+async function stepPatientCopy() {
+  if (N.stepping) return;
+  N.stepping = true;
+  const cid = S.cid;
+  try {
+    while (S.route === "newsletters" && S.cid === cid && N.copy?.on && !N.copy.ready) {
+      const d = await post("patient-copy-step");
+      if (S.cid !== cid) break;
+      N.copy = d.copy;
+      if (S.route !== "newsletters" || !$("#news-copy")) break;
+      if (N.copy.ready) { $("#news").innerHTML = newsHtml(); countDrafts(); break; }
+      $("#news-copy").innerHTML = copyHtml();
+      await wait(d.busy ? 15000 : d.error ? 30000 : Math.max(Math.min(d.waitMs || 0, 60000), 1500) + 300);
+    }
+  } catch (e) {
+    if (e.message !== "signed out" && $("#news-copy")) $("#news-copy").insertAdjacentHTML("beforeend", `<p class="err">${esc(e.message)}</p>`);
+  } finally { N.stepping = false; }
+}
+async function countDrafts() {
+  const cid = S.cid;
+  for (const d of clinic().settings.messages.filter((m) => m.trigger === "campaign")) {
+    try { const r = await post("newsletter-count", { draftId: d.id }); if (S.cid !== cid) return; N.counts[d.id] = r.ready ? r.count : false; }
+    catch (e) { if (e.message === "signed out") return; N.counts[d.id] = false; }
+    const el = $$("[data-nc]").find((x) => x.dataset.nc === d.id);
+    if (el) el.innerHTML = draftCount(d.id);
+  }
+}
+
+// The draft's group, counted as it stands on screen (audience tab of the editor).
+let cntT, cntSeq = 0;
+function scheduleCount(ms = 700) {
+  clearTimeout(cntT);
+  if (!$("#campaign-size")) return;
+  cntT = setTimeout(runCount, ms);
+}
+async function runCount() {
+  const out = $("#campaign-size");
+  if (!out || !S.edit) return;
+  const seq = ++cntSeq;
+  out.className = "aud-result busy"; out.textContent = "Counting…";
+  try {
+    const r = await post("newsletter-count", { rule: S.edit });
+    if (seq !== cntSeq || !out.isConnected) return;
+    out.className = "aud-result";
+    if (!r.ready) {
+      const k = r.copy || {};
+      out.innerHTML = k.on
+        ? `<p>Messenger is still copying your patient list from Cliniko, so it can't count yet. <a href="#/newsletters">See how far it's got</a>.</p>`
+        : `<p>To count this group, Messenger needs its own copy of your patient list. <a href="#/newsletters">Set it up on the Newsletters page</a>.</p>`;
+      return;
+    }
+    out.innerHTML = `<div class="n"><b>${nfmt(r.count)}</b><span>${r.count === 1 ? "patient" : "patients"} would get this email</span></div>
+      <p>Out of ${nfmt(r.canEmail)} who take marketing emails. Counted by email address, so a family sharing one counts once.${r.count > N.max ? ` That's more than one newsletter can go to (${nfmt(N.max)}): narrow the group.` : ""}</p>`;
+  } catch (e) {
+    if (seq === cntSeq && out.isConnected && e.message !== "signed out") { out.className = "aud-result bad"; out.textContent = e.message; }
+  }
 }
 
 /* ---------- import / export ---------- */
@@ -432,7 +586,7 @@ async function editor(id, campaign = false) {
     if (!rule) return;
     rule.isNew = true; // only asks "leave without saving?" once something has been changed
   } else rule = clone(c.settings.messages.find((m) => m.id === id) || {});
-  if (!rule.id || campaign !== (rule.trigger === "campaign")) { page(pageHead("Message not found") + `<a href="#/${campaign ? "marketing" : "messages"}">Go back</a>`); return; }
+  if (!rule.id || campaign !== (rule.trigger === "campaign")) { page(pageHead("Message not found") + `<a href="#/${campaign ? "newsletters" : "messages"}">Go back</a>`); return; }
   S.edit = rule;
   S.ui = { ...S.ui, typesPick: rule.who.types.length ? rule.who.typesMode : "all", reasonPick: rule.who.reasons?.length ? "only" : "all", pracPick: rule.who.practitioners.length ? "only" : "all", locPick: rule.who.locations.length ? "only" : "all", pick: null, editorTab: "design", view: S.ui.view || "desktop", folds: {} };
   drawEditor();
@@ -445,9 +599,9 @@ function drawEditor() {
   const tab = S.ui.editorTab || "design";
   const campaign = r.trigger === "campaign";
   const tabs = campaign ? [["design", "Design"], ["audience", "Audience"]] : [["design","Design"],["audience","Audience"],["timing","Timing"]];
-  page(`<div class="top"><div><a href="#/${campaign ? "marketing" : "messages"}" class="small">${I.back.replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} ${campaign ? "Marketing" : "Messages"}</a><h1 style="margin-top:6px">${esc(r.name || "Message")}</h1><p class="sub">${esc(S.meta.triggers[r.trigger].label)}${builtin ? " · built-in message" : ""}</p></div>
+  page(`<div class="top"><div><a href="#/${campaign ? "newsletters" : "messages"}" class="small">${I.back.replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} ${campaign ? "Newsletters" : "Messages"}</a><h1 style="margin-top:6px">${esc(r.name || "Message")}</h1><p class="sub">${esc(S.meta.triggers[r.trigger].label)}${builtin ? " · built-in message" : ""}</p></div>
     ${campaign ? "" : `<div class="acts"><label class="check" style="align-items:center"><span class="sw"><input type="checkbox" data-o="edit" data-k="on"${r.on ? " checked" : ""}><i></i></span>${r.on ? "On" : "Off"}</label></div>`}</div>
-    ${campaign ? `<div class="banner info">${I.alert}<div>Draft only. Test emails go to the test address in Settings.</div></div>` : banners()}
+    ${campaign ? `<div class="banner info">${I.alert}<div>Send me a test goes to your test inbox. When the draft is ready, save it and send it to patients from <a href="#/newsletters">Newsletters</a>.</div></div>` : banners()}
     <div class="editor"><div>
       <div class="editor-tabs" role="group" aria-label="Message configuration">${tabs.map(([key,label]) => `<button class="${tab === key ? "on" : ""}" aria-pressed="${tab === key}" data-act="editortab" data-v="${key}">${label}</button>`).join("")}</div>
       ${campaign ? (tab === "audience" ? campaignAudienceFields(r) : "") : `<div class="card" ${tab === "design" ? "hidden" : ""}>
@@ -473,6 +627,7 @@ function drawEditor() {
     ${previewPane()}</div>`);
   if (focusId && document.getElementById(focusId)) document.getElementById(focusId).focus();
   schedulePreview(0);
+  scheduleCount(0);
 }
 const opt = (v, l, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(l)}</option>`;
 const hourSel = (k, cur) => `<select data-o="edit" data-k="${k}" data-t="int">${Array.from({ length: 16 }, (_, i) => i + 6).map((h) => opt(h, hr(h), cur)).join("")}</select>`;
@@ -561,9 +716,8 @@ function campaignAudienceFields(rule) {
         <span class="hint">For a “we haven’t seen you in a while” email: came in during the past 12 months, but leave out the past 3.</span></label>
       <p class="hint">A visit is an appointment the patient came to: cancelled and did-not-arrive ones don’t count, and neither do group classes yet.</p></div>
     <div class="sec stack"><h3>How many patients</h3>
-      <div class="inline"><button class="ghost" type="button" data-act="campaignAudience">Count the patients</button><span class="hint">Read from Cliniko when you press it.</span></div>
-      <div class="aud-result" id="campaign-size" role="status" aria-live="polite" hidden></div>
-      <p class="hint">The group is saved with this draft. Nothing is sent to patients from here yet: Send me a test goes to your test inbox.</p></div>
+      <div class="aud-result busy" id="campaign-size" role="status" aria-live="polite">Counting…</div>
+      <p class="hint">Counted from your patient list each time you change the group. The group is saved with this draft; send it to patients from the Newsletters page.</p></div>
   </div>`;
 }
 function whoFields(r) {
@@ -762,10 +916,14 @@ function useFonts(keys) {
 
 /* ---------- activity ---------- */
 const STATUS = [["", "All"], ["scheduled", "Scheduled"], ["sent", "Sent"], ["opened", "Opened"], ["clicked", "Clicked"], ["notsent", "Not sent"], ["failed", "Failed"], ["bounced", "Bounced"], ["unsubscribed", "Unsubscribed"], ["tests", "Tests"]];
-async function activity() {
+async function activity(sub) {
   const c = clinic();
   const want = keep.get(sessionStorage, "fm_status"); if (want != null) { S.act.status = want; keep.del(sessionStorage, "fm_status"); }
-  page(pageHead("Activity", "Track emails and receipts, including why a message failed or was skipped.") + `<div class="card">
+  // #/activity/n<id>: the emails one newsletter sent (they stay out of the everyday list).
+  const nid = /^n(\d{1,18})$/.exec(sub || "")?.[1] || "";
+  if (nid !== S.act.newsletter) { S.act.newsletter = nid; S.act.rows = []; }
+  const news = nid && N.list.find((n) => String(n.id) === nid);
+  page(pageHead("Activity", nid ? `The emails from the newsletter ${news ? `“${esc(news.name)}”` : "you picked"}. <a href="#/activity">Back to everyday emails</a>` : "Track emails and receipts, including why a message failed or was skipped.") + `<div class="card">
     <div class="filters"><div class="chips">${STATUS.map(([v, l]) => `<button data-act="status" data-v="${v}" class="${S.act.status === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="filters"><input type="search" id="actq" aria-label="Search activity" placeholder="Search patient, email or subject" value="${esc(S.act.q)}">
       <select id="actkind" aria-label="Filter by message"><option value="">Every message</option>${c.settings.messages.map((m) => opt(m.id, m.name, S.act.kind)).join("")}</select>
@@ -775,7 +933,7 @@ async function activity() {
 }
 async function loadActivity(more) {
   try {
-    const d = await api("activity", { params: { id: S.cid, status: S.act.status, kind: S.act.kind, q: S.act.q, offset: more ? S.act.rows.length : 0 } });
+    const d = await api("activity", { params: { id: S.cid, status: S.act.status, kind: S.act.kind, q: S.act.q, newsletter: S.act.newsletter, offset: more ? S.act.rows.length : 0 } });
     S.act.rows = more ? [...S.act.rows, ...d.rows] : d.rows; S.act.more = d.more;
   } catch (e) { $("#actbody").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const ms = Object.fromEntries(clinic().settings.messages.map((m) => [m.id, m.name]));
@@ -911,7 +1069,7 @@ function setPath(obj, path, val) {
   for (const k of ks.slice(0, -1)) { if (x[k] == null) x[k] = {}; x = x[k]; }
   x[ks[ks.length - 1]] = val;
 }
-function dirty() { const audience = $("#campaign-size"); if (audience) { audience.textContent = ""; audience.hidden = true; } S.dirty = true; const m = $("#savemsg"); if (m) m.textContent = "Changes not saved yet"; }
+function dirty() { if ($("#campaign-size")) scheduleCount(); S.dirty = true; const m = $("#savemsg"); if (m) m.textContent = "Changes not saved yet"; }
 function afterChange(o, k, rr) {
   if (o === "days") return;
   if (o === "ui" && k === "ui.view") { $("#pv")?.classList.toggle("phone", S.ui.view === "phone"); $$("#pv .seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === S.ui.view)); return; }
@@ -1032,30 +1190,50 @@ document.addEventListener("submit", async (e) => {
 });
 
 const ACT = {
-  // A big clinic's count comes back in steps (Cliniko limits lookups a minute), so keep asking until it's done.
-  async campaignAudience(el) {
-    const out = $("#campaign-size"), snapshot = JSON.stringify(S.edit.who);
-    const current = () => out.isConnected && JSON.stringify(S.edit.who) === snapshot;
-    const nf = (n) => Number(n || 0).toLocaleString("en-NZ");
-    const say = (text) => { out.hidden = false; out.className = "aud-result busy"; out.textContent = text; };
+  // Newsletters page.
+  async copystart(el) {
     el.disabled = true;
-    say("Asking Cliniko…");
+    try { const d = await post("patient-copy-start"); N.copy = d.copy; N.cid = S.cid; $("#news").innerHTML = newsHtml(); stepPatientCopy(); }
+    catch (e) { fail(e); el.disabled = false; }
+  },
+  async copystop(el) {
+    if (!confirm("Stop keeping a copy of your patient list? The copy is deleted, and newsletters can't be counted or sent until you copy it again.")) return;
+    el.disabled = true;
+    try { const d = await post("patient-copy-stop"); N.copy = d.copy; N.counts = {}; $("#news").innerHTML = newsHtml(); toast("Patient copy deleted"); }
+    catch (e) { fail(e); el.disabled = false; }
+  },
+  async newssend(el) {
+    const draft = clinic().settings.messages.find((m) => m.id === el.dataset.id);
+    if (!draft) return;
+    el.disabled = true;
     try {
-      let r = await post("campaign-audience", { rule: S.edit });
-      while (!r.done && current()) {
-        say(`Step ${r.step} of ${r.steps}: reading ${r.reading === "visits" ? "visits" : "patients"} from Cliniko${r.of ? ` (${nf(r.read)} of ${nf(r.of)})` : ""}…${r.waitMs > 1500 ? " Cliniko only allows so many lookups a minute, so a big clinic takes a few minutes. Keep this page open." : ""}`);
-        if (r.waitMs) await new Promise((ok) => setTimeout(ok, Math.min(r.waitMs, 60000) + 300));
-        if (!current()) break;
-        r = await post("campaign-audience", { check: r.check });
+      const r = await post("newsletter-count", { draftId: draft.id, names: names() });
+      if (!r.ready) { toast("Your patient list is still being copied from Cliniko.", true); return; }
+      if (!r.count) { toast("Nobody in this group takes marketing emails.", true); return; }
+      if (!confirm(`Send “${draft.name}” to ${patients(r.count)} now?\n\nSubject: ${draft.content.subject}\nFor: ${r.summary}\n\nIt goes out over the next few minutes. You can stop it while it's sending, but an email that has gone can't be taken back.`)) return;
+      let body = { draftId: draft.id, expect: r.count };
+      for (let i = 0; i < 3; i++) {
+        try {
+          const d = await post("newsletter-send", body);
+          toast(`Sending to ${patients(d.total)}`);
+          await loadNews();
+          return;
+        } catch (e) {
+          if (e.body?.changed) { if (!confirm(e.message)) return; body = { ...body, expect: e.body.count }; continue; }
+          if (e.body?.recent) {
+            if (!confirm(`“${draft.name}” was sent to ${patients(e.body.recent.total)} ${when(e.body.recent.at)}. Send it again anyway?`)) return;
+            body = { ...body, again: true }; continue;
+          }
+          throw e;
+        }
       }
-      if (r.done && current()) {
-        out.className = "aud-result";
-        out.innerHTML = `<div class="n"><b>${nf(r.count)}</b><span>${r.count === 1 ? "patient" : "patients"} would get this email</span></div>
-          <p>Out of ${nf(r.canEmail)} who take marketing emails, from ${nf(r.patients)} patients in Cliniko. Counted by email address, so a family sharing one counts once.${r.partial ? " This clinic has more records than one count reads, so treat the number as a guide." : ""}</p>`;
-      }
-    } catch (err) {
-      if (err.message !== "signed out" && current()) { out.hidden = false; out.className = "aud-result bad"; out.textContent = err.message; }
-    } finally { el.disabled = false; }
+    } catch (e) { fail(e); } finally { if (el.isConnected) el.disabled = !!sendBlock(); }
+  },
+  async newsstop(el) {
+    if (!confirm("Stop this newsletter? Anyone it hasn't reached yet won't get it.")) return;
+    el.disabled = true;
+    try { await post("newsletter-stop", { newsletterId: el.dataset.id }); toast("Stopped"); await loadNews(); }
+    catch (e) { fail(e); el.disabled = false; }
   },
   editortab(el) { S.ui.editorTab = el.dataset.v; drawEditor(); },
   export: () => exportFile(),
@@ -1072,7 +1250,7 @@ const ACT = {
     afterChange(o, k, el.dataset.rr);
   },
   newmenu() { const p = $("#newpop"); p.hidden = !p.hidden; },
-  newcampaign(el) { S.ui.campaignFormat = el.dataset.format; location.hash = "#/marketing/new"; },
+  newcampaign(el) { S.ui.campaignFormat = el.dataset.format; location.hash = "#/newsletters/new"; },
   dnafee() {
     const blocks = S.edit.content.blocks;
     const text = "A $60 fee applies to late cancellations and missed appointments. If you have questions about the fee, please reply to this email.";
@@ -1120,7 +1298,7 @@ const ACT = {
       S.edit = clone(clinic().settings.messages.find((m) => m.id === r.id)); S.dirty = false;
       toast("Saved");
       if (wasNew) {
-        const section = r.trigger === "campaign" ? "marketing" : "messages";
+        const section = r.trigger === "campaign" ? "newsletters" : "messages";
         S.route = section + "/" + r.id;
         history.replaceState(null, "", "#/" + section + "/" + encodeURIComponent(r.id));
       }
@@ -1147,7 +1325,7 @@ const ACT = {
   async delete() {
     if (!confirm(`Delete "${S.edit.name}"? Anything it has scheduled won't be sent.`)) return;
     const list = clinic().settings.messages.filter((m) => m.id !== S.edit.id);
-    try { const d = await post("settings", { settings: { messages: list } }); refreshClinic(d.clinic); S.dirty = false; toast("Deleted"); location.hash = S.edit.trigger === "campaign" ? "#/marketing" : "#/messages"; } catch (er) { fail(er); }
+    try { const d = await post("settings", { settings: { messages: list } }); refreshClinic(d.clinic); S.dirty = false; toast("Deleted"); location.hash = S.edit.trigger === "campaign" ? "#/newsletters" : "#/messages"; } catch (er) { fail(er); }
   },
   emailtheme(el) { const theme = EMAIL_THEMES[Number(el.dataset.v)]; if (!theme) return; const [, , header, buttonShape, corners, logoAlign] = theme; Object.assign(S.brand,{header,buttonShape,corners,logoAlign}); dirty(); drawBranding(); },
   preset(el) { S.brand.colour = el.dataset.c; S.brand.background = el.dataset.bg; S.brand.buttonColour = ""; dirty(); drawBranding(); },

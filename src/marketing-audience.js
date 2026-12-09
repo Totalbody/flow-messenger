@@ -20,7 +20,7 @@ const list = (v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(",")
 const lower = (v) => String(v ?? "").trim().toLowerCase();
 const tidy = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 // "Flat Bush," and "flat  bush" are the same place.
-const placeKey = (v) => lower(v).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const placeKey = (v) => lower(v).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 function unique(values, key = (v) => v) {
   const seen = new Set();
   return values.filter((v) => { const k = key(v); return k && !seen.has(k) && seen.add(k); });
@@ -135,7 +135,7 @@ export function describeAudience(who, names = {}) {
 
 /* ---------- matching ---------- */
 // The start of the same day `months` ago, in clinic time (31 March → the last day of February).
-function monthsBack(day, months, timezone) {
+export function monthsBack(day, months, timezone) {
   const [year, month, currentDay] = day.split("-").map(Number);
   const start = new Date(Date.UTC(year, month - 1 - months, 1));
   const last = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();

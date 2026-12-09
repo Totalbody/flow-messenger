@@ -75,4 +75,31 @@ CREATE TABLE IF NOT EXISTS feedback (
   clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
   score int NOT NULL CHECK (score BETWEEN 0 AND 10), comment text, test boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), alerted_at timestamptz);
-CREATE INDEX IF NOT EXISTS feedback_clinic ON feedback (clinic_id, created_at);`;
+CREATE INDEX IF NOT EXISTS feedback_clinic ON feedback (clinic_id, created_at);
+CREATE TABLE IF NOT EXISTS patients (
+  clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE, id text NOT NULL,
+  first_name text, preferred_name text, last_name text, email text,
+  marketing boolean NOT NULL DEFAULT false, archived boolean NOT NULL DEFAULT false,
+  dob date, gender text, area text, concession_id text, ticks text[],
+  created_at timestamptz, updated_at timestamptz, synced_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (clinic_id, id));
+CREATE INDEX IF NOT EXISTS patients_email ON patients (clinic_id, email) WHERE email IS NOT NULL;
+CREATE TABLE IF NOT EXISTS visits (
+  clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE, id text NOT NULL,
+  patient_id text NOT NULL, starts_at timestamptz NOT NULL, practitioner_id text, business_id text, type_id text,
+  synced_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (clinic_id, id));
+CREATE INDEX IF NOT EXISTS visits_patient ON visits (clinic_id, patient_id, starts_at);
+CREATE TABLE IF NOT EXISTS patient_sync (
+  clinic_id bigint PRIMARY KEY REFERENCES clinics(id) ON DELETE CASCADE,
+  state jsonb NOT NULL DEFAULT '{}', lease_until timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS newsletters (
+  id bigserial PRIMARY KEY, clinic_id bigint NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+  draft_id text NOT NULL, name text, subject text, rule jsonb NOT NULL, audience jsonb NOT NULL DEFAULT '{}',
+  summary text, total int NOT NULL DEFAULT 0, status text NOT NULL DEFAULT 'sending', reason text,
+  created_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz);
+CREATE INDEX IF NOT EXISTS newsletters_clinic ON newsletters (clinic_id, created_at);
+ALTER TABLE queue ADD COLUMN IF NOT EXISTS newsletter_id bigint REFERENCES newsletters(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS queue_due_msg ON queue (send_at) WHERE status = 'pending' AND newsletter_id IS NULL;
+CREATE INDEX IF NOT EXISTS queue_news ON queue (newsletter_id, id) WHERE status = 'pending' AND newsletter_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS queue_news_all ON queue (newsletter_id) WHERE newsletter_id IS NOT NULL;`;

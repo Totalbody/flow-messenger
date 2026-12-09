@@ -17,7 +17,9 @@ import { nps } from "../src/nps.js";
 import { localDay, addDays, atLocal, friendly } from "../src/time.js";
 import { bearer, secretMatches, readBody } from "../src/auth.js";
 import { looksLikeFlowPass, readFlowPass, keyPrint, flowOrigin } from "../src/flow-link.js";
-import { GENDERS, MONTHS, marketingAgeBands, choiceFields, startScan, stepScan, scanProgress, scanResult, typesFor } from "../src/marketing-audience.js";
+import { GENDERS, MONTHS, marketingAgeBands, choiceFields, startScan, stepScan, scanProgress, scanResult, typesFor, describeAudience } from "../src/marketing-audience.js";
+import { startCopy, stopCopy, stepCopy, copyStatus } from "../src/patient-sync.js";
+import { countNewsletter, queueNewsletter, stopNewsletter, newsletterHistory, NEWS } from "../src/newsletter.js";
 
 const MAX_IMAGE = 1_500_000;
 
@@ -69,7 +71,8 @@ const IMG = [
 
 async function dashboard(clinic, days) {
   const p = [clinic.id, days];
-  const win = `clinic_id=$1 AND ref NOT LIKE 'test@%' AND coalesce(sent_at, send_at) >= now() - make_interval(days => $2::int) AND status <> 'pending'`;
+  // Newsletters have their own page and figures; these are the appointment emails.
+  const win = `clinic_id=$1 AND newsletter_id IS NULL AND ref NOT LIKE 'test@%' AND coalesce(sent_at, send_at) >= now() - make_interval(days => $2::int) AND status <> 'pending'`;
   const [tot, byKind, daily, upcoming, reasons] = await Promise.all([
     db().query(`SELECT count(*) FILTER (WHERE status='sent')::int sent, count(opened_at) FILTER (WHERE status='sent')::int opened,
       count(clicked_at) FILTER (WHERE status='sent')::int clicked, count(bounced_at) FILTER (WHERE NOT test)::int bounced,
@@ -79,9 +82,9 @@ async function dashboard(clinic, days) {
       count(clicked_at) FILTER (WHERE status='sent')::int clicked, count(*) FILTER (WHERE status='skipped')::int skipped, max(sent_at) last_sent
       FROM queue WHERE ${win} GROUP BY kind`, p),
     db().query(`SELECT to_char((sent_at AT TIME ZONE $3)::date, 'YYYY-MM-DD') d, count(*)::int sent, count(opened_at)::int opened, count(clicked_at)::int clicked
-      FROM queue WHERE clinic_id=$1 AND status='sent' AND ref NOT LIKE 'test@%' AND sent_at >= now() - make_interval(days => $2::int) GROUP BY 1 ORDER BY 1`, [...p, clinic.timezone]),
-    db().query(`SELECT id, kind, send_at, data->>'firstName' first_name, data->>'lastName' last_name, data->>'when' "when", (SELECT count(*) FROM queue WHERE clinic_id=$1 AND status='pending')::int total
-      FROM queue WHERE clinic_id=$1 AND status='pending' ORDER BY send_at LIMIT 8`, [clinic.id]),
+      FROM queue WHERE clinic_id=$1 AND newsletter_id IS NULL AND status='sent' AND ref NOT LIKE 'test@%' AND sent_at >= now() - make_interval(days => $2::int) GROUP BY 1 ORDER BY 1`, [...p, clinic.timezone]),
+    db().query(`SELECT id, kind, send_at, data->>'firstName' first_name, data->>'lastName' last_name, data->>'when' "when", (SELECT count(*) FROM queue WHERE clinic_id=$1 AND newsletter_id IS NULL AND status='pending')::int total
+      FROM queue WHERE clinic_id=$1 AND newsletter_id IS NULL AND status='pending' ORDER BY send_at LIMIT 8`, [clinic.id]),
     db().query(`SELECT reason, count(*)::int n FROM queue WHERE ${win} AND status='skipped' GROUP BY reason ORDER BY n DESC LIMIT 6`, p),
   ]);
   return { days, totals: tot.rows[0], byKind: byKind.rows, daily: daily.rows, upcoming: upcoming.rows, pending: upcoming.rows[0]?.total || 0, skippedReasons: reasons.rows, feedback: await feedbackSummary(clinic, days) };
@@ -115,6 +118,9 @@ async function activity(clinic, f) {
   const st = { scheduled: "status='pending'", sent: "status='sent'", opened: "opened_at IS NOT NULL", clicked: "clicked_at IS NOT NULL", notsent: "status='skipped'", failed: "status='failed'", bounced: "(bounced_at IS NOT NULL OR complained_at IS NOT NULL)", unsubscribed: "unsubscribed_at IS NOT NULL", tests: "ref LIKE 'test@%'" }[f.status];
   if (st) where.push(st);
   if (f.kind) add("kind = ?", String(f.kind));
+  // A newsletter's thousands of rows stay out of the everyday log; its own page links here with ?newsletter=.
+  if (/^\d{1,18}$/.test(String(f.newsletter || ""))) add("newsletter_id = ?", String(f.newsletter));
+  else where.push("newsletter_id IS NULL");
   if (f.q) {
     p.push(`%${String(f.q).trim().slice(0, 80)}%`);
     const n = `$${p.length}`;
@@ -122,7 +128,7 @@ async function activity(clinic, f) {
   }
   const offset = Math.max(0, Math.min(5000, Number(f.offset) || 0));
   const { rows } = await db().query(
-    `SELECT id, kind, trigger, status, reason, to_email, subject, send_at, sent_at, test, opened_at, opens, clicked_at, clicks, delivered_at, bounced_at, complained_at, unsubscribed_at,
+    `SELECT id, kind, trigger, newsletter_id, status, reason, to_email, subject, send_at, sent_at, test, opened_at, opens, clicked_at, clicks, delivered_at, bounced_at, complained_at, unsubscribed_at,
       ref LIKE 'test@%' AS test_send, data->>'firstName' first_name, data->>'lastName' last_name, data->>'when' "when", data->>'appointmentType' appointment_type,
       coalesce(data->'receipt'->>'number', data->>'invoiceNumber') invoice_number, data->'receipt'->>'total' amount, data->'receipt'->>'currency' currency
      FROM queue WHERE ${where.join(" AND ")} ORDER BY coalesce(sent_at, send_at) DESC, id DESC LIMIT 51 OFFSET ${offset}`, p);
@@ -340,6 +346,8 @@ export default async function handler(req, res) {
         const { rows } = await db().query("SELECT email, scope, reason, created_at FROM suppression WHERE clinic_id=$1 ORDER BY created_at DESC LIMIT 500", [clinic.id]);
         return res.json({ rows });
       }
+      if (action === "patient-copy") return res.json({ copy: await copyStatus(clinic.id) });
+      if (action === "newsletters") return res.json({ copy: await copyStatus(clinic.id), newsletters: await newsletterHistory(clinic.id), max: NEWS.maxAudience });
       if (action === "starter") return res.json({ rule: { ...starterFor(String(req.query.trigger || "booked"), req.query.format), summary: "" } });
       return res.status(400).json({ error: "Unknown action." });
     }
@@ -378,7 +386,7 @@ export default async function handler(req, res) {
         [clinic.id, next, typeof b.active === "boolean" ? b.active : null, name]);
       // A message switched off takes its scheduled emails with it.
       const on = new Set(next.messages.filter((m) => m.on).map((m) => m.id));
-      await db().query("UPDATE queue SET status='skipped', reason='message switched off' WHERE clinic_id=$1 AND status='pending' AND NOT (kind = ANY($2))", [clinic.id, [...on]]);
+      await db().query("UPDATE queue SET status='skipped', reason='message switched off' WHERE clinic_id=$1 AND status='pending' AND newsletter_id IS NULL AND NOT (kind = ANY($2))", [clinic.id, [...on]]);
       return res.json({ clinic: pub(c) });
     }
     if (action === "campaign-audience") {
@@ -389,6 +397,45 @@ export default async function handler(req, res) {
         return res.status(502).json({ error: "Couldn’t count the patients in Cliniko. Try again shortly." });
       }
       return res.status(out.status).json(out.body);
+    }
+    // Messenger's own copy of the clinic's patients (what a newsletter group is counted from).
+    if (action === "patient-copy-start") {
+      await startCopy(clinic.id);
+      return res.json({ copy: await copyStatus(clinic.id) });
+    }
+    if (action === "patient-copy-step") {
+      // The page steps the first read along while it is open; the cron carries on when it isn't.
+      const out = await stepCopy(clinic, { budgetMs: 20_000 });
+      return res.json({ ...out, copy: await copyStatus(clinic.id) });
+    }
+    if (action === "patient-copy-stop") {
+      const { rows: [busy] } = await db().query("SELECT 1 FROM newsletters WHERE clinic_id=$1 AND status='sending'", [clinic.id]);
+      if (busy) return res.status(409).json({ error: "A newsletter is still sending. Stop it first." });
+      await stopCopy(clinic.id);
+      return res.json({ copy: await copyStatus(clinic.id) });
+    }
+    if (action === "newsletter-count") {
+      // The draft as it is on screen (not yet saved), else the saved one.
+      const rule = b.rule ? ruleOf() : settingsOf(clinic).messages.find((m) => m.id === b.draftId && m.trigger === "campaign");
+      if (!rule || rule.trigger !== "campaign") return res.status(400).json({ error: "Choose a newsletter draft." });
+      try { return res.json({ ...(await countNewsletter(clinic, rule)), summary: describeAudience(rule.who, b.names || {}) }); }
+      catch (e) {
+        console.error("newsletter count:", e.message);
+        return res.status(502).json({ error: "Couldn’t count the group just now. Try again shortly." });
+      }
+    }
+    if (action === "newsletter-send") {
+      const draftId = String(b.draftId || "");
+      const expect = Number.isFinite(Number(b.expect)) && b.expect !== null && b.expect !== "" ? Number(b.expect) : null;
+      const out = await queueNewsletter(clinic, draftId, { expect, again: b.again === true });
+      if (out.status === 200) console.log("messenger: newsletter", JSON.stringify({ clinic: String(clinic.id), id: String(out.body.id), total: out.body.total }));
+      return res.status(out.status).json(out.body);
+    }
+    if (action === "newsletter-stop") {
+      const nid = String(b.newsletterId || "");
+      if (!/^\d{1,18}$/.test(nid)) return res.status(400).json({ error: "Which newsletter?" });
+      const ok = await stopNewsletter(clinic.id, nid, "Stopped by the clinic");
+      return ok ? res.json({ ok: true }) : res.status(409).json({ error: "That newsletter has already finished." });
     }
     if (action === "preview") {
       const s = draft(), rule = ruleOf();

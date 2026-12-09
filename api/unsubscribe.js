@@ -22,7 +22,8 @@ async function load(token) {
   if (!row) return null;
   const s = settingsOf({ settings: row.settings });
   const rule = s.messages.find((m) => m.id === row.kind);
-  return { row, s, marketing: !!rule?.options.marketing, clinic: s.brand.displayName || row.clinic_name, colour: s.brand.colour };
+  // A newsletter is marketing even if its draft has since been deleted.
+  return { row, s, marketing: !!rule?.options.marketing || row.trigger === "campaign" || !!row.newsletter_id, clinic: s.brand.displayName || row.clinic_name, colour: s.brand.colour };
 }
 
 export async function GET(request) {

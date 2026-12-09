@@ -14,7 +14,7 @@ export const TRIGGERS = {
   lapsed:    { label: "When a patient hasn't been back" },
   paid:      { label: "When an invoice is paid" },
   birthday:  { label: "On a patient's birthday" },
-  campaign:  { label: "Marketing draft" },
+  campaign:  { label: "Newsletter draft" },
 };
 
 // Cliniko's own cancellation reasons (its API sends the code). "none" = no reason given.

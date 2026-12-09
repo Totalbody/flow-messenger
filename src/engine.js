@@ -7,13 +7,15 @@ import { open } from "./seal.js";
 import { client, linkId } from "./cliniko.js";
 import { decideAppointment, decideCancelled, decideDna, decideLapsed, decidePaid, decideBirthday, birthdayDates } from "./triggers.js";
 import { receiptFrom, refreshReceipt, currencyFor } from "./receipt.js";
-import { settingsOf, normaliseSettings, bookingUrlFor, locationFor } from "./settings.js";
+import { settingsOf, normaliseSettings } from "./settings.js";
 import { localDay, addDays, atLocal, friendly } from "./time.js";
-import { renderEmail } from "./templates.js";
 import { sendEmail } from "./send.js";
-import { tokenFor, unsubscribeUrl, appUrl } from "./track.js";
+import { appUrl } from "./track.js";
+import { composeEmail } from "./compose.js";
 import { formLinkFor, formNote } from "./flow-forms.js";
 import { FORM_TRIGGERS } from "./messages.js";
+import { sendNewsletters } from "./newsletter.js";
+import { syncPatients } from "./patient-sync.js";
 
 const MIN = 60e3, H = 3600e3;
 const OVERLAP_MS = 2 * MIN;         // re-read a little of the last window; the queue's unique key absorbs repeats
@@ -38,8 +40,12 @@ export async function runAll({ budgetMs = 240_000 } = {}) {
     try { out.push({ clinic: clinic.id, ...(await checkClinic(clinic)) }); }
     catch (e) { out.push({ clinic: clinic.id, error: e.message }); }
   }
-  const sent = await sendDue({ budgetMs: Math.max(20_000, budgetMs - (Date.now() - started)) });
-  return { clinics: out, sent };
+  const left = () => budgetMs - (Date.now() - started);
+  // Appointment emails first (they're due at a time), then newsletters, then keeping patient copies current.
+  const sent = await sendDue({ budgetMs: Math.max(20_000, left() - 60_000) });
+  const newsletters = await sendNewsletters({ budgetMs: Math.max(15_000, left() - 40_000) }).catch((e) => ({ error: e.message }));
+  const copies = await syncPatients({ budgetMs: Math.max(15_000, left()) }).catch((e) => ({ error: e.message }));
+  return { clinics: out, sent, newsletters, copies };
 }
 
 // Which local days the once-a-day pass has to look at.
@@ -379,22 +385,13 @@ async function checkBeforeSend(row, rule, api, now) {
 
 // Render and hand one email to Resend. Shared by the queue and "Send a test".
 async function deliver({ rowId, rule, data, s, clinicName, toPatient, now, app, form = null }) {
-  const test = s.mode !== "live";
-  const to = test ? s.testEmail : toPatient;
-  if (!to) throw new Error(test ? "Test mode: add a test email address in Settings" : "no email");
-  const token = app ? tokenFor(rowId) : null;
-  const unsub = app ? unsubscribeUrl(app, token) : null;
-  const reason = test ? `This is a test from Flow Messenger${toPatient ? `. In live mode it would go to ${toPatient}` : ""}.` : undefined;
-  const full = { ...data, ...(form ? { form } : {}), ...locationFor(s, data), clinic: data.clinic || clinicName, bookingUrl: bookingUrlFor(s, data, { sameAppointment: rule.trigger === "dna" }) };
-  const mail = renderEmail(rule, full, s.brand, { appUrl: app, token, unsubscribeUrl: unsub, reason, now });
-  const subject = test ? `[Test] ${mail.subject}` : mail.subject;
-  const headers = unsub ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined;
-  const pdf = rule.trigger === "paid" && rule.options.pdf && data.receipt ? await receiptFile(full, s.brand, clinicName) : null;
-  const res = await sendEmail({ to, subject, html: mail.html, text: mail.text, headers, attachments: pdf?.file ? [pdf.file] : undefined,
-    fromName: s.sender.fromName || s.brand.displayName || clinicName, replyTo: s.sender.replyTo || s.brand.email });
+  const m = composeEmail({ rowId, rule, data, s, clinicName, toPatient, now, app, form });
+  const pdf = rule.trigger === "paid" && rule.options.pdf && data.receipt ? await receiptFile(m.full, s.brand, clinicName) : null;
+  const res = await sendEmail({ to: m.to, subject: m.subject, html: m.html, text: m.text, headers: m.headers, attachments: pdf?.file ? [pdf.file] : undefined,
+    fromName: m.fromName, replyTo: m.replyTo });
   const dry = process.env.MESSENGER_DRY_RUN === "1";
-  const note = [dry ? `dry run: not really emailed (would go to ${to})` : test ? `test mode, sent to ${to}` : "", pdf?.error ? `sent without the PDF (${pdf.error})` : "", formNote(form)].filter(Boolean).join("; ");
-  return { subject, providerId: res.id || null, test, to, reason: note || null };
+  const note = [dry ? `dry run: not really emailed (would go to ${m.to})` : m.test ? `test mode, sent to ${m.to}` : "", pdf?.error ? `sent without the PDF (${pdf.error})` : "", formNote(form)].filter(Boolean).join("; ");
+  return { subject: m.subject, providerId: res.id || null, test: m.test, to: m.to, reason: note || null };
 }
 
 // The clinic's logo for the PDF, if it's an uploaded PNG or JPEG.
@@ -426,7 +423,7 @@ export async function sendDue({ budgetMs = 60_000, now: at, app = appUrl() } = {
     // Claiming pushes send_at on, so a second runner can't pick the same row.
     const { rows } = await db().query(
       `UPDATE queue q SET attempts = attempts + 1, send_at = now() + interval '10 minutes' FROM clinics c
-        WHERE q.id = (SELECT id FROM queue WHERE status='pending' AND send_at <= $1 ORDER BY send_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+        WHERE q.id = (SELECT id FROM queue WHERE status='pending' AND send_at <= $1 AND newsletter_id IS NULL ORDER BY send_at LIMIT 1 FOR UPDATE SKIP LOCKED)
           AND c.id = q.clinic_id
         RETURNING q.*, c.name AS clinic_name, c.settings AS clinic_settings, c.cliniko_key, c.timezone, c.active, c.flow_clinic_id`, [now]);
     const row = rows[0];
