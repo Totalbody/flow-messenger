@@ -28,7 +28,7 @@
   "crons": [
     {
       "path": "/api/cron",
-      "schedule": "*/5 * * * *"
+      "schedule": "*/5 0-9,18-23 * * *"
     }
   ],
   "headers": [

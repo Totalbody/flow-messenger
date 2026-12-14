@@ -5,6 +5,11 @@
 - Engine: one cron every 5 min (`src/engine.js`): Cliniko changes → `src/triggers.js` (pure) → `queue`
   → Resend. Queue unique key (clinic, kind, ref) is the no-duplicates guarantee; ref includes the
   start time for confirmation/reminder so a moved visit is re-sent and its old pending rows skipped.
+  NIGHTS OFF (owner, 14 Dec 2026, on a $55 Neon bill: "now over night they can sleep"): the cron runs
+  `*/5 0-9,18-23 * * *` UTC = 7am-11pm NZDT / 6am-10pm NZST, so the database can scale to zero
+  overnight (a 5-minute ping never let it; it ran 24/7 at 1 CU doing nothing). Nothing is lost: each
+  run starts from where the last ended (`clinics.checked_at`) and sending is held 9pm-8am anyway, so the
+  first morning run catches up. Neon compute is 0.25-1 CU with scale to zero after 5 minutes.
 - Cliniko hides cancelled appointments from the plain list: they are read with `q[]=cancelled_at:>`.
   Ids can exceed JS numbers — `src/cliniko.js` keeps long ids as strings.
 - Clinic-local time via Intl (`src/time.js`); never use server time for "tomorrow".
